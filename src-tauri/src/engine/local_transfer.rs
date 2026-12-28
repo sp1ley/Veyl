@@ -115,7 +115,7 @@ fn vless_http() {
     let (entries, _) = profiles::parse(&uri, None, "local".into()).unwrap();
     for run in 1..=5 {
         let start = Instant::now();
-        let session = Session::launch(dir, &entries[0], false).unwrap();
+        let session = Session::launch(dir, &entries[0], false, &[]).unwrap();
         let startup = start.elapsed();
         let (first, elapsed) = transfer(session.port, origin.try_clone().unwrap());
         let limit = Instant::now() + Duration::from_secs(2);

@@ -24,6 +24,7 @@ export type Profile = {
 }
 export type Group = {
   id: string
+  defaultName?: boolean
   name: string
   source: string | null
   meta: {
@@ -45,7 +46,8 @@ export type Session = {
   seconds: number
   dns?: 'checking' | 'ready' | 'timeout' | 'adapter' | 'rejected' | null
 }
-export type Preferences = { selected: string; tun: boolean; automatic: boolean }
+export type Locale = 'ru' | 'en'
+export type Preferences = { selected: string; tun: boolean; automatic: boolean; language: 'system' | Locale }
 export type Dialog =
   | { type: 'import'; group?: Group }
   | { type: 'server'; p: Profile; copy?: boolean }
@@ -72,8 +74,10 @@ export const protocol = (p: Profile) => {
   if (!e) return p.kind
   return [e.protocol, e.network, e.security].filter(Boolean).join(' / ')
 }
-export const description = (p: Profile) => {
+export const description = (p: Profile, locale: Locale) => {
   const n = p.endpoints.length
+  if (locale === 'en')
+    return p.balanced ? 'Load balancing · ' + n + (n === 1 ? ' node' : ' nodes') : protocol(p)
   const word =
     n % 100 >= 11 && n % 100 <= 14
       ? 'узлов'
@@ -84,21 +88,23 @@ export const description = (p: Profile) => {
           : 'узлов'
   return p.balanced ? 'Балансировка · ' + n + ' ' + word : protocol(p)
 }
-export const date = (n: number, time = false) =>
-  new Date(n * 1000).toLocaleString('ru-RU', {
+export const date = (n: number, locale: Locale, time = false) =>
+  new Date(n * 1000).toLocaleString(locale, {
     day: '2-digit',
     month: '2-digit',
     year: '2-digit',
     ...(time ? { hour: '2-digit', minute: '2-digit' } : {}),
   })
-export function bytes(value: number) {
+export function bytes(value: number, locale: Locale) {
   let i = 0
   while (value >= 1024 && i < 4) {
     i++
     value /= 1024
   }
   return (
-    value.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' ' + ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'][i]
+    value.toLocaleString(locale, { maximumFractionDigits: 1 }) +
+    ' ' +
+    (locale === 'ru' ? ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'] : ['B', 'KB', 'MB', 'GB', 'TB'])[i]
   )
 }
 export const elapsed = (s: number) =>

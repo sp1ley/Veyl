@@ -30,6 +30,7 @@ fn startup_hidden() {
     assert_eq!(items.len(), 1000);
     client.write_legacy_fixture(&items).unwrap();
     portable::Settings {
+        language: portable::Language::Ru,
         automatic: false,
         tun: false,
         selected: items[7].id.clone(),
@@ -43,8 +44,11 @@ fn startup_hidden() {
     let (ready, result) = std::sync::mpsc::channel();
     let app=tauri::Builder::default().any_thread()
         .manage(client)
-        .invoke_handler(tauri::generate_handler![snapshot,status,preferences,save_preferences,manage,configuration,latency,read_events,clear_events])
+        .on_window_event(tray::window_event)
+        .invoke_handler(tauri::generate_handler![snapshot,status,preferences,save_preferences,manage,configuration,latency,read_events,clear_events,bypass::bypass_sites,bypass::save_bypass])
         .setup(move|app|{
+            tray::setup(app)?;
+            assert!(app.tray_by_id("veyl").is_some());
             // An isolated browser profile. Only fixture data is used.
             let view=portable::window(app,&data)?
                 .visible(false).focused(false).skip_taskbar(true)
@@ -78,6 +82,23 @@ fn startup_hidden() {
                           if(saved.profiles.length!==1002||!saved.profiles.some(p=>p.group==='local'&&p.name.endsWith('Sample-7')))throw Error();
                           if(!saved.profiles.some(p=>p.group===group&&p.favorite&&p.name==='Edited'))throw Error();
                           await manage({op:'remove',id:group,group:true});
+                          await invoke('save_bypass',{input:'TikTok, Example.org'});
+                          if((await invoke('bypass_sites')).join(',')!=='tiktok,example.org')throw Error();
+                          const waitFor=async test=>{
+                            for(let i=0;i<80;i++){
+                              if(await test())return;
+                              await new Promise(resolve=>setTimeout(resolve,25));
+                            }
+                            throw Error();
+                          };
+                          document.querySelector('nav [aria-label="Настройки"]').click();
+                          await waitFor(()=>document.querySelector('#language')?.value==='ru');
+                          const language=document.querySelector('#language');
+                          language.value='en';
+                          language.dispatchEvent(new Event('change',{bubbles:true}));
+                          await waitFor(()=>document.documentElement.lang==='en' && document.querySelector('.routingHeading')?.textContent==='Routing');
+                          await waitFor(async()=> (await invoke('preferences')).language==='en');
+                          if(!document.querySelector('nav [aria-label="Settings"]'))throw Error();
                           document.title='Veyl-test-ready';
                         })().catch(()=>{document.title='Veyl-test-failed'});
                     });
@@ -95,7 +116,13 @@ fn startup_hidden() {
                 if let Ok(elapsed) = result.recv_timeout(Duration::from_secs(15)) {
                     if elapsed.is_zero(){view.app_handle().exit(3);return}
                     println!("Hidden WebView2, profile snapshot and group operations = {elapsed:.1?}");
-                    view.destroy().unwrap();
+                    view.close().unwrap();
+                    std::thread::sleep(Duration::from_millis(300));
+                    if view.app_handle().get_webview_window("main").is_some() && matches!(view.is_visible(), Ok(false)) {
+                        view.app_handle().exit(0);
+                    } else {
+                        view.app_handle().exit(4);
+                    }
                 } else {
                     view.app_handle().exit(2);
                 }
@@ -107,6 +134,10 @@ fn startup_hidden() {
     assert!(dir.join("webview/EBWebView").is_dir());
     assert!(dir.join("profiles.bin").is_file());
     assert!(dir.join("settings.json").is_file());
+    let prefs = portable::Settings::load(&dir).unwrap();
+    assert_eq!(prefs.language, portable::Language::En);
+    assert!(prefs.tun && !prefs.automatic && prefs.selected == items[7].id);
+    assert_eq!(bypass::load(&dir).unwrap(), ["tiktok", "example.org"]);
     for _ in 0..30 {
         if fs::remove_dir_all(&root).is_ok() {
             break;

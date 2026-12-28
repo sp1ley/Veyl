@@ -1,8 +1,9 @@
+import { useI18n } from './i18n'
 import { FlagName } from './Flag'
 import { useEffect, useState, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Check, Copy, PenLine, Plus, RefreshCw, Trash2, X } from 'lucide-react'
-import { date, description, target, type Dialog, type Group, type Operation, type Profile } from './model'
+import { date, description, target, type Dialog, type Group, type Operation } from './model'
 import { ImportForm } from './Import'
 import { Usage } from './Servers'
 
@@ -48,14 +49,15 @@ function Field({
   )
 }
 function Picker({ groups, value, set }: { groups: Group[]; value: string; set: (id: string) => void }) {
+  const { t } = useI18n()
   return (
     <label className="field">
-      Группа
+      {t('Группа')}
       <select value={value} onChange={(e) => set(e.target.value)}>
         {groups.map((g) => (
           <option key={g.id} value={g.id}>
             {g.name}
-            {g.source ? ' · подписка' : ''}
+            {g.source ? t(' · подписка') : ''}
           </option>
         ))}
       </select>
@@ -64,6 +66,7 @@ function Picker({ groups, value, set }: { groups: Group[]; value: string; set: (
 }
 
 function GroupEditor({ dialog, active, open, busy, run }: Props) {
+  const { t, locale } = useI18n()
   const g = (dialog as Extract<Dialog, { type: 'group' }>).group
   const [name, rename] = useState(g?.name || '')
   const [url, setUrl] = useState('')
@@ -76,19 +79,21 @@ function GroupEditor({ dialog, active, open, busy, run }: Props) {
         run({ op: 'group', id: g?.id, name, url: url.trim() || undefined, interval })
       }}
     >
-      <h2>{g?.source ? 'Подписка' : g ? 'Настройки группы' : 'Создать группу'}</h2>
-      <Field label="Название" required value={name} update={rename} placeholder="Моя группа" />
+      <h2>{g?.source ? t('Подписка') : g ? t('Настройки группы') : t('Создать группу')}</h2>
+      <Field label={t('Название')} required value={name} update={rename} placeholder={t('Моя группа')} />
       {g?.source && (
         <>
           <div className="facts">
-            <dt>Источник</dt>
+            <dt>{t('Источник')}</dt>
             <dd>{g.source}</dd>
-            <dt>Последнее обновление</dt>
-            <dd>{g.updated ? date(g.updated, true) : '—'}</dd>
+            <dt>{t('Последнее обновление')}</dt>
+            <dd>{g.updated ? date(g.updated, locale, true) : '—'}</dd>
             {!!g.meta.suggested && (
               <>
-                <dt>Интервал провайдера</dt>
-                <dd>{g.meta.suggested} ч</dd>
+                <dt>{t('Интервал провайдера')}</dt>
+                <dd>
+                  {g.meta.suggested} {t(' ч')}
+                </dd>
               </>
             )}
           </div>
@@ -96,26 +101,27 @@ function GroupEditor({ dialog, active, open, busy, run }: Props) {
         </>
       )}
       <Field
-        label={g?.source ? 'Заменить ссылку подписки' : 'HTTPS-подписка (необязательно)'}
+        label={g?.source ? t('Заменить ссылку подписки') : t('HTTPS-подписка (необязательно)')}
         value={url}
         update={setUrl}
-        placeholder={g?.source ? 'Оставьте пустым, чтобы сохранить адрес' : 'https://…'}
+        placeholder={g?.source ? t('Оставьте пустым, чтобы сохранить адрес') : 'https://…'}
       />
       {(g?.source || url) && (
         <>
           <label className="field">
-            Автообновление
+            {t('Автообновление')}
             <select value={interval} onChange={(e) => setInterval(+e.target.value)}>
               {intervals.map((i) => (
                 <option key={i} value={i}>
-                  {i ? 'Каждые ' + i + ' ч' : 'Только вручную'}
+                  {i ? t('Каждые ') + i + t(' ч') : t('Только вручную')}
                 </option>
               ))}
             </select>
           </label>
           <p>
-            Проверяем подписку, пока Veyl открыт и нет активного подключения. Личные серверы и правки
-            сохраняются.
+            {t(
+              'Проверяем подписку, пока Veyl открыт и нет активного подключения. Личные серверы и правки сохраняются.',
+            )}
           </p>
         </>
       )}
@@ -128,11 +134,11 @@ function GroupEditor({ dialog, active, open, busy, run }: Props) {
             onClick={() => open({ type: 'remove', item: g })}
           >
             <Trash2 size={16} />
-            Удалить группу
+            {t('Удалить группу')}
           </button>
         )}
         <button disabled={!!busy || !name.trim()} className="primary">
-          {busy || 'Сохранить'}
+          {busy || t('Сохранить')}
         </button>
       </div>
     </form>
@@ -148,8 +154,9 @@ type Config = {
   }>
 }
 function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
+  const { t, locale, message } = useI18n()
   const { p, copy } = dialog as Extract<Dialog, { type: 'server' }>
-  const [name, rename] = useState(p.name + (copy ? ' · копия' : ''))
+  const [name, rename] = useState(p.name + (copy ? t(' · копия') : ''))
   const [targetId, pick] = useState(p.group)
   const [page, go] = useState(copy ? 1 : 0)
   const [text, set] = useState('')
@@ -166,7 +173,7 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
         if (!stale) set(s)
       })
       .catch((e) => {
-        if (!stale) fail(String(e))
+        if (!stale) fail(message(String(e)))
       })
     return () => {
       stale = true
@@ -204,14 +211,14 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
   const save = () => {
     fail('')
     if (changed && (!Array.isArray(config?.outbounds) || !config.outbounds.length))
-      return fail('Проверьте JSON и массив outbounds')
+      return fail(t('Проверьте JSON и массив outbounds'))
     if (
       changed &&
       config?.outbounds?.some(
         (o) => o?.settings != null && (typeof o.settings !== 'object' || Array.isArray(o.settings)),
       )
     )
-      return fail('Поле settings должно содержать объект JSON')
+      return fail(t('Поле settings должно содержать объект JSON'))
     if (
       changed &&
       config?.outbounds?.some(
@@ -223,14 +230,14 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
             Number(o.settings.port) > 65535),
       )
     )
-      return fail('Порт должен быть числом от 1 до 65535')
+      return fail(t('Порт должен быть числом от 1 до 65535'))
     run({ op: 'edit', id: p.id, name, input: changed ? text : undefined, target: targetId, copy: !!copy })
   }
   return (
     <div className="stack">
-      <h2>{copy ? 'Копия сервера' : 'Параметры сервера'}</h2>
+      <h2>{copy ? t('Копия сервера') : t('Параметры сервера')}</h2>
       <div className="seg">
-        {['Обзор', 'Изменить', 'JSON Xray'].map((l, i) => (
+        {[t('Обзор'), t('Изменить'), t('JSON Xray')].map((l, i) => (
           <button key={i} aria-pressed={page === i} onClick={() => go(i)}>
             {l}
           </button>
@@ -242,17 +249,17 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
             <strong>
               <FlagName name={p.name} />
             </strong>
-            <small>{description(p)}</small>
+            <small>{description(p, locale)}</small>
           </div>
           <dl className="facts">
-            <dt>Группа</dt>
+            <dt>{t('Группа')}</dt>
             <dd>{groups.find((g) => g.id === p.group)?.name}</dd>
-            <dt>Источник</dt>
+            <dt>{t('Источник')}</dt>
             <dd>
-              {p.managed ? 'Подписка' : 'Локальный'}
-              {p.edited ? ' · изменён' : ''}
+              {p.managed ? t('Подписка') : t('Локальный')}
+              {p.edited ? t(' · изменён') : ''}
             </dd>
-            <dt>Правила маршрутизации</dt>
+            <dt>{t('Правила маршрутизации')}</dt>
             <dd>{p.rules}</dd>
           </dl>
           {p.endpoints.length > 0 && (
@@ -270,7 +277,7 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
                       onClick={() => run({ op: 'pin', id: p.id, index: e.index })}
                     >
                       <Plus size={16} />
-                      Добавить отдельным сервером
+                      {t('Добавить отдельным сервером')}
                     </button>
                   )}
                 </div>
@@ -284,28 +291,28 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
               onClick={() => open({ type: 'remove', item: p })}
             >
               <Trash2 size={16} />
-              Удалить
+              {t('Удалить')}
             </button>
             <button className="secondary" onClick={() => open({ type: 'server', p, copy: true })}>
               <Copy />
-              Дублировать
+              {t('Дублировать')}
             </button>
             <button className="primary" disabled={readOnly} onClick={() => go(1)}>
               <PenLine />
-              Изменить
+              {t('Изменить')}
             </button>
           </div>
-          {readOnly && <p>Для изменения активного сервера отключите соединение.</p>}
+          {readOnly && <p>{t('Для изменения активного сервера отключите соединение.')}</p>}
         </>
       ) : (
         <>
           {page === 1 ? (
             <>
-              <Field label="Название" value={name} update={rename} />
+              <Field label={t('Название')} value={name} update={rename} />
               {(!p.managed || copy) && <Picker groups={groups} value={targetId} set={pick} />}
               {p.endpoints.length > 1 && (
                 <label className="field">
-                  Узел конфигурации
+                  {t('Узел конфигурации')}
                   <select value={index} onChange={(e) => focus(+e.target.value)}>
                     {p.endpoints.map((e) => (
                       <option key={e.index} value={e.index}>
@@ -317,11 +324,11 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
               )}
               {settings && typeof settings === 'object' && endpoint ? (
                 <div className="gridFields">
-                  {'address' in settings && formField(settings, 'address', 'Адрес')}
-                  {'port' in settings && formField(settings, 'port', 'Порт', true)}
+                  {'address' in settings && formField(settings, 'address', t('Адрес'))}
+                  {'port' in settings && formField(settings, 'port', t('Порт'), true)}
                   {out?.protocol === 'vless' && (
                     <>
-                      {formField(settings, 'id', 'ID пользователя')}
+                      {formField(settings, 'id', t('ID пользователя'))}
                       {formField(settings, 'flow', 'Flow')}
                     </>
                   )}
@@ -333,25 +340,28 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
                   )}
                   {!!transport?.realitySettings && (
                     <>
-                      {formField(tls, 'publicKey', 'Публичный ключ')}
+                      {formField(tls, 'publicKey', t('Публичный ключ'))}
                       {formField(tls, 'shortId', 'Short ID')}
                     </>
                   )}
                 </div>
               ) : (
-                <p>{text ? 'Другие параметры доступны на вкладке JSON Xray.' : 'Загрузка…'}</p>
+                <p>{text ? t('Другие параметры доступны на вкладке JSON Xray.') : t('Загрузка…')}</p>
               )}
               {p.managed && !copy && (
                 <p>
-                  Изменения хранятся локально. Чтобы получать новые параметры провайдера, сбросьте правки.
+                  {t(
+                    'Изменения хранятся локально. Чтобы получать новые параметры провайдера, сбросьте правки.',
+                  )}
                 </p>
               )}
             </>
           ) : (
             <>
               <p>
-                Рабочий JSON содержит ключи доступа. Не публикуйте его. Входящие подключения создаются при
-                запуске.
+                {t(
+                  'Рабочий JSON содержит ключи доступа. Не публикуйте его. Входящие подключения создаются при запуске.',
+                )}
               </p>
               <textarea
                 className="code"
@@ -371,12 +381,12 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
                     await navigator.clipboard.writeText(text)
                     mark(true)
                   } catch {
-                    fail('Выделите текст и нажмите Ctrl+C')
+                    fail(t('Выделите текст и нажмите Ctrl+C'))
                   }
                 }}
               >
                 {copied ? <Check size={16} /> : <Copy size={16} />}
-                {copied ? 'Скопировано' : 'Копировать JSON'}
+                {copied ? t('Скопировано') : t('Копировать JSON')}
               </button>
             </>
           )}
@@ -388,15 +398,11 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
                 onClick={() => open({ type: 'reset', p })}
               >
                 <RefreshCw />
-                Сбросить правки
+                {t('Сбросить правки')}
               </button>
             )}
-            <button
-              className="primary"
-              disabled={!!busy || readOnly || !name.trim() || !text}
-              onClick={save}
-            >
-              {busy || (copy ? 'Создать копию' : 'Сохранить')}
+            <button className="primary" disabled={!!busy || readOnly || !name.trim() || !text} onClick={save}>
+              {busy || (copy ? t('Создать копию') : t('Сохранить'))}
             </button>
           </div>
         </>
@@ -407,6 +413,7 @@ function ServerEditor({ dialog, active, busy, run, open, groups }: Props) {
 }
 
 export function Editor(props: Props) {
+  const { t } = useI18n()
   const { dialog: d, busy, error, open, confirm, run } = props
   let body: ReactNode
   if (d.type === 'import') body = <ImportForm group={d.group} run={props.run} busy={props.busy} />
@@ -417,35 +424,39 @@ export function Editor(props: Props) {
       reset = d.type === 'reset',
       change = d.type === 'switch'
     const title = del
-      ? 'Удалить ' + ('meta' in d.item ? 'группу?' : 'сервер?')
+      ? 'meta' in d.item
+        ? t('Удалить группу?')
+        : t('Удалить сервер?')
       : reset
-        ? 'Сбросить правки?'
+        ? t('Сбросить правки?')
         : change
-          ? 'Переподключиться?'
-          : 'Установить Xray-core?'
+          ? t('Переподключиться?')
+          : t('Установить Xray-core?')
     const note = del
       ? d.item.name +
         ('meta' in d.item
-          ? ' и все серверы в группе будут удалены.'
+          ? t(' и все серверы в группе будут удалены.')
           : d.item.managed
-            ? ' может появиться снова после обновления подписки.'
-            : ' будет удалён.')
+            ? t(' может появиться снова после обновления подписки.')
+            : t(' будет удалён.'))
       : reset
-        ? 'Вернутся название и конфигурация из последнего обновления.'
+        ? t('Вернутся название и конфигурация из последнего обновления.')
         : change
-          ? 'Подключение прервётся на время переключения. Новый сервер — ' +
+          ? t('Подключение прервётся на время переключения. Новый сервер — ') +
             d.p.name +
             ' (' +
-            (d.tun ? 'TUN' : 'системный прокси') +
+            (d.tun ? 'TUN' : t('системный прокси')) +
             ').'
-          : 'Veyl скачает с GitHub официальный Xray, Wintun и обе базы Geo в папку data рядом с программой.'
+          : t(
+              'Veyl скачает с GitHub официальный Xray, Wintun и обе базы Geo в папку data рядом с программой.',
+            )
     body = (
       <div className="stack">
         <h2>{title}</h2>
         <p>{note}</p>
         <div className="actions">
           <button className="secondary" disabled={!!busy} onClick={() => open(null)}>
-            Отмена
+            {t('Отмена')}
           </button>
           <button
             className={del ? 'danger' : 'primary'}
@@ -458,7 +469,8 @@ export function Editor(props: Props) {
                   : confirm()
             }
           >
-            {busy || (del ? 'Удалить' : reset ? 'Сбросить' : change ? 'Переключить' : 'Установить')}
+            {busy ||
+              (del ? t('Удалить') : reset ? t('Сбросить') : change ? t('Переключить') : t('Установить'))}
           </button>
         </div>
       </div>
@@ -466,7 +478,7 @@ export function Editor(props: Props) {
   }
   return (
     <div className="dialogBody">
-      <button title="Закрыть" className="icon close" disabled={!!busy} onClick={() => open(null)}>
+      <button title={t('Закрыть')} className="icon close" disabled={!!busy} onClick={() => open(null)}>
         <X />
       </button>
       {body}

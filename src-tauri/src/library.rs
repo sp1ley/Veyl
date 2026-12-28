@@ -125,7 +125,7 @@ impl Group {
         }
     }
     fn summary(&self) -> Value {
-        json!({"id":self.id,"name":self.label(),"source":self.url.as_deref().map(host),"meta":self.meta,"updated":self.updated,"interval":self.interval})
+        json!({"id":self.id,"name":self.label(),"defaultName":self.name.is_empty() && self.meta.title.is_empty() && self.url.is_none(),"source":self.url.as_deref().map(host),"meta":self.meta,"updated":self.updated,"interval":self.interval})
     }
 }
 

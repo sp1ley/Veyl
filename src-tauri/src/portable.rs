@@ -14,10 +14,28 @@ use windows::{
 const WRITE_ERROR: &str = "Нет доступа на запись рядом с Veyl.exe. Распакуйте всю папку Veyl в доступный каталог, например в «Документы».";
 
 pub fn show_error(message: &str) {
+    // Startup failures occur before the webview can display a translated error.
+    let language = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Settings::load(&exe.parent()?.join("data")).ok())
+        .unwrap_or_default()
+        .language;
+    let catalog: serde_json::Value = if language.resolve(Language::system()) == Language::En {
+        serde_json::from_str(include_str!("../../src/en.json")).unwrap_or_default()
+    } else {
+        serde_json::Value::Null
+    };
+    let (title, detail) = message.split_once('\n').unwrap_or((message, ""));
+    let translated = catalog[title].as_str().unwrap_or(title);
+    let message = if detail.is_empty() {
+        translated.to_string()
+    } else {
+        format!("{translated}\n{detail}")
+    };
     unsafe {
         MessageBoxW(
             None,
-            &HSTRING::from(message),
+            &HSTRING::from(message.as_str()),
             w!("Veyl"),
             MB_OK | MB_ICONERROR,
         );
@@ -40,9 +58,35 @@ pub fn window<'a>(app: &'a App, dir: &Path) -> tauri::Result<WebviewWindowBuilde
     Ok(WebviewWindowBuilder::from_config(app, cfg)?.data_directory(dir.join("webview")))
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    System,
+    Ru,
+    En,
+}
+
+impl Language {
+    pub fn system() -> Self {
+        // LANGID contains the primary language in its low 10 bits.
+        let id = unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() };
+        if id & 0x03ff == 0x19 {
+            Self::Ru
+        } else {
+            Self::En
+        }
+    }
+
+    pub fn resolve(self, system: Self) -> Self {
+        if self == Self::System { system } else { self }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub language: Language,
     pub selected: String,
     pub tun: bool,
     pub automatic: bool,
@@ -50,6 +94,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            language: Language::System,
             selected: String::new(),
             tun: false,
             automatic: true,
@@ -79,6 +124,18 @@ mod tests {
     use crate::{Client, profiles};
 
     #[test]
+    fn language_follows_windows_until_overridden() {
+        let old: Settings =
+            serde_json::from_str(r#"{"selected":"a","tun":true,"automatic":false}"#).unwrap();
+        assert_eq!(old.language, Language::System);
+        for system in [Language::En, Language::Ru] {
+            assert_eq!(old.language.resolve(system), system);
+            assert_eq!(Language::En.resolve(system), Language::En);
+            assert_eq!(Language::Ru.resolve(system), Language::Ru);
+        }
+    }
+
+    #[test]
     fn folder_move() -> Result<()> {
         let root = std::env::temp_dir().join(format!("veyl-test-{}", Uuid::new_v4()));
         let start = root.join("Папка 1");
@@ -92,6 +149,7 @@ mod tests {
         )?
         .0;
         let settings = Settings {
+            language: Language::En,
             selected: profiles[0].id.clone(),
             tun: true,
             automatic: false,
@@ -108,6 +166,7 @@ mod tests {
         let dir = data_dir(&dest.join("Veyl.exe"))?;
         let prefs = Settings::load(&dir)?;
         assert!(prefs.tun && !prefs.automatic);
+        assert_eq!(prefs.language, Language::En);
         let moved = Client::new(dir)?;
         assert_eq!(moved.read()?[0].id, prefs.selected);
         assert_eq!(moved.read()?[0].source, profiles[0].source);

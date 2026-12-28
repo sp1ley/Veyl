@@ -1,3 +1,4 @@
+import { useI18n } from './i18n'
 import { useRef, useState } from 'react'
 import { FileUp, LoaderCircle } from 'lucide-react'
 import type { Group, Operation } from './model'
@@ -13,6 +14,7 @@ export function ImportForm({
   run: (request: Operation) => void
   inline?: boolean
 }) {
+  const { t } = useI18n()
   const [raw, setRaw] = useState('')
   const [file, setFile] = useState('')
   const [error, fail] = useState('')
@@ -30,11 +32,11 @@ export function ImportForm({
         submit()
       }}
     >
-      {!inline && <h2>{group ? 'Добавить в группу' : 'Добавить серверы'}</h2>}
-      {group && <p>{sub ? 'Подписка откроется в отдельной группе.' : group.name}</p>}
+      {!inline && <h2>{group ? t('Добавить в группу') : t('Добавить серверы')}</h2>}
+      {group && <p>{sub ? t('Подписка откроется в отдельной группе.') : group.name}</p>}
       <textarea
         autoFocus={!inline}
-        aria-label="Ссылка или JSON"
+        aria-label={t('Ссылка или JSON')}
         spellCheck={false}
         value={raw}
         disabled={!!busy}
@@ -49,7 +51,7 @@ export function ImportForm({
           setFile('')
           fail('')
         }}
-        placeholder="Вставьте ссылку на подписку, VLESS или JSON"
+        placeholder={t('Вставьте ссылку на подписку, VLESS или JSON')}
       />
       <input
         type="file"
@@ -62,15 +64,15 @@ export function ImportForm({
           if (!f) return
           setFile('')
           setRaw('')
-          if (f.size > 4194304) return fail('Файл больше 4 МБ')
+          if (f.size > 4194304) return fail(t('Файл больше 4 МБ'))
           try {
             const value = await f.text()
-            if (!value.trim()) return fail('Файл пуст')
+            if (!value.trim()) return fail(t('Файл пуст'))
             setRaw(value)
             setFile(f.name)
             fail('')
           } catch {
-            fail('Не удалось прочитать файл')
+            fail(t('Не удалось прочитать файл'))
           }
         }}
       />
@@ -84,15 +86,15 @@ export function ImportForm({
           type="button"
           className="fileButton"
           disabled={!!busy}
-          title="Выбрать файл JSON или TXT"
+          title={t('Выбрать файл JSON или TXT')}
           onClick={() => chooser.current?.click()}
         >
           <FileUp size={17} />
-          <span>{file || 'Выбрать файл'}</span>
+          <span>{file || t('Выбрать файл')}</span>
         </button>
         <button className="primary" disabled={!!busy || !raw.trim()}>
           {busy && <LoaderCircle className="spin" />}
-          {busy || 'Добавить'}
+          {busy || t('Добавить')}
         </button>
       </div>
     </form>

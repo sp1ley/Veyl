@@ -1,11 +1,10 @@
+import { useI18n } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Check, CircleAlert, CircleCheck, Info, TriangleAlert, Trash2, Copy } from 'lucide-react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
 const icons = { info: Info, ok: CircleCheck, warn: TriangleAlert, error: CircleAlert }
-const levels = { info: 'Информация', ok: 'Успешно', warn: 'Предупреждение', error: 'Ошибка' }
 type Entry = { time: number; source: string; level: keyof typeof icons; message: string; count: number }
-const stamp = (time: number) => new Date(time).toLocaleTimeString('ru-RU', { hour12: false })
 
 function Switch({ label, on, toggle }: { label: string; on: boolean; toggle: () => void }) {
   return (
@@ -18,6 +17,9 @@ function Switch({ label, on, toggle }: { label: string; on: boolean; toggle: () 
   )
 }
 export function Journal() {
+  const { t, locale, message } = useI18n()
+  const levels = { info: t('Информация'), ok: t('Успешно'), warn: t('Предупреждение'), error: t('Ошибка') }
+  const stamp = (time: number) => new Date(time).toLocaleTimeString(locale, { hour12: false })
   const [entries, show] = useState<Entry[]>([])
   const [filter, pick] = useState(0)
   const [query, search] = useState('')
@@ -34,9 +36,14 @@ export function Journal() {
       const v = ++version.current
       try {
         const rows = await invoke<Entry[]>('read_events', { traffic })
-        if (v === version.current) show(rows)
+        if (v === version.current)
+          show(
+            traffic
+              ? rows
+              : rows.map((e) => ({ ...e, source: message(e.source), message: message(e.message) })),
+          )
       } catch {
-        fail('Не удалось прочитать журнал')
+        fail(t('Не удалось прочитать журнал'))
       }
     }
     void read()
@@ -45,7 +52,7 @@ export function Journal() {
       ++version.current
       clearInterval(timer)
     }
-  }, [auto, traffic])
+  }, [auto, traffic, message])
   const needle = query.toLowerCase().trim()
   const visible = entries.filter(
     (e) =>
@@ -64,7 +71,7 @@ export function Journal() {
       show([])
       fail('')
     } catch {
-      fail('Не удалось очистить журнал')
+      fail(t('Не удалось очистить журнал'))
     }
   }
   const clock = (e: Entry) => stamp(e.time) + (traffic ? '.' + String(e.time % 1000).padStart(3, '0') : '')
@@ -85,27 +92,27 @@ export function Journal() {
       mark(true)
       setTimeout(() => mark(false), 1700)
     } catch {
-      fail('Выделите нужные строки и нажмите Ctrl+C')
+      fail(t('Выделите нужные строки и нажмите Ctrl+C'))
     }
   }
   return (
     <div className="journal">
       <div className="heading">
-        <h1>Журнал</h1>
+        <h1>{t('Журнал')}</h1>
         <button
           className="icon"
-          title="Скопировать видимые записи"
+          title={t('Скопировать видимые записи')}
           disabled={!visible.length}
           onClick={copy}
         >
           {copied ? <Check /> : <Copy />}
         </button>
-        <button className="icon" title="Очистить раздел" disabled={!entries.length} onClick={clear}>
+        <button className="icon" title={t('Очистить раздел')} disabled={!entries.length} onClick={clear}>
           <Trash2 />
         </button>
       </div>
       <div className="seg">
-        {['События', 'Соединения', 'Проблемы'].map((name, i) => (
+        {[t('События'), t('Соединения'), t('Проблемы')].map((name, i) => (
           <button
             key={i}
             aria-pressed={i === filter}
@@ -127,16 +134,16 @@ export function Journal() {
         <input
           type="search"
           className="search"
-          aria-label="Фильтр журнала"
+          aria-label={t('Фильтр журнала')}
           placeholder={
-            traffic ? 'Фильтр по адресу, порту или маршруту' : 'Фильтр по сообщению или источнику'
+            traffic ? t('Фильтр по адресу, порту или маршруту') : t('Фильтр по сообщению или источнику')
           }
           value={query}
           onChange={(e) => search(e.target.value)}
         />
         <div>
-          <Switch label="Автообновление" on={auto} toggle={() => refresh(!auto)} />
-          <Switch label="Автопрокрутка" on={follow} toggle={() => scroll(!follow)} />
+          <Switch label={t('Автообновление')} on={auto} toggle={() => refresh(!auto)} />
+          <Switch label={t('Автопрокрутка')} on={follow} toggle={() => scroll(!follow)} />
         </div>
       </div>
       <div ref={box} className={'entries' + (traffic ? ' traffic' : '')}>
@@ -161,20 +168,20 @@ export function Journal() {
         {!visible.length && (
           <p className="note">
             {needle
-              ? 'Совпадений нет'
+              ? t('Совпадений нет')
               : filter === 2
-                ? 'Предупреждений и ошибок нет'
+                ? t('Предупреждений и ошибок нет')
                 : traffic
-                  ? 'После подключения здесь появятся запросы Xray'
-                  : 'Пока нет событий'}
+                  ? t('После подключения здесь появятся запросы Xray')
+                  : t('Пока нет событий')}
           </p>
         )}
       </div>
       <p className="note">
         {error ||
           (traffic
-            ? 'До 300 записей в памяти. При копировании видны адреса сайтов.'
-            : 'Последние 300 событий. Журнал очищается при выходе.')}
+            ? t('До 300 записей в памяти. При копировании видны адреса сайтов.')
+            : t('Последние 300 событий. Журнал очищается при выходе.'))}
       </p>
     </div>
   )

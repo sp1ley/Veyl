@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod bypass;
 mod engine;
 mod journal;
 use journal::{clear_events, read_events, record};
@@ -9,6 +10,7 @@ mod portable;
 mod profiles;
 #[cfg(test)]
 mod startup_test;
+mod tray;
 mod updates;
 
 use profiles::Profile;
@@ -113,12 +115,14 @@ fn snapshot(state: State<Client>) -> Result<Value> {
     Ok(value)
 }
 #[tauri::command]
-fn preferences(state: State<Client>) -> Result<portable::Settings> {
+fn preferences(state: State<Client>) -> Result<Value> {
     let mut prefs = portable::Settings::load(&state.dir)?;
     if state.restarted_for_tun {
         prefs.tun = true
     }
-    Ok(prefs)
+    let mut result = json!(prefs);
+    result["systemLanguage"] = json!(portable::Language::system());
+    Ok(result)
 }
 #[tauri::command]
 fn restart_for_tun(app: tauri::AppHandle, state: State<Client>) -> Result<()> {
@@ -138,8 +142,14 @@ fn restart_for_tun(app: tauri::AppHandle, state: State<Client>) -> Result<()> {
     Ok(())
 }
 #[tauri::command]
-fn save_preferences(state: State<Client>, settings: portable::Settings) -> Result<()> {
-    settings.save(&state.dir)
+fn save_preferences(
+    app: tauri::AppHandle,
+    state: State<Client>,
+    settings: portable::Settings,
+) -> Result<()> {
+    settings.save(&state.dir)?;
+    tray::set_language(&app, settings.language);
+    Ok(())
 }
 #[tauri::command]
 fn status(state: State<Client>) -> Value {
@@ -176,8 +186,9 @@ async fn connect_profile(state: &Client, id: String, tun: bool) -> Result<()> {
     let base = updates::current(&engine_dir)?
         .ok_or("Установите Xray-core в разделе обновлений")?
         .verify(&engine_dir)?;
+    let sites = bypass::load(&state.dir)?;
     let session =
-        tokio::task::spawn_blocking(move || engine::Session::launch(&base, &profile, tun))
+        tokio::task::spawn_blocking(move || engine::Session::launch(&base, &profile, tun, &sites))
             .await
             .map_err(|_| "Не удалось запустить процесс Xray")??;
     let mut live = state.lock();
@@ -240,11 +251,9 @@ fn main() {
     };
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(win) = app.get_webview_window("main") {
-                let _ = win.unminimize();
-                let _ = win.set_focus();
-            }
+            tray::show(app);
         }))
+        .on_window_event(tray::window_event)
         .setup(move |app| {
             if let Err(message)=platform::restore(&dir){
                 portable::show_error(&message);
@@ -252,6 +261,9 @@ fn main() {
             let mut client=Client::new(dir.clone())?;
             client.restarted_for_tun=restarted_for_tun;
             app.manage(client);
+            if let Err(e) = tray::setup(app) {
+                record("warn", "Windows", format!("Трей недоступен. Закрытие завершит Veyl. {e}"));
+            }
             record("info","Veyl",concat!("Запуск Veyl ",env!("CARGO_PKG_VERSION")));
             match updates::current(&dir.join("xray")) {
                 Ok(Some(core))=>record("info","Xray",format!("Установлена версия {}",core.versions.core)),
@@ -278,6 +290,10 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            bypass::bypass_sites,
+            bypass::save_bypass,
+            updates::app::check_app,
+            updates::app::update_app,
             restart_for_tun,
             read_events,clear_events,snapshot,
             preferences,

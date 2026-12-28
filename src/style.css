@@ -528,6 +528,40 @@ nav button[aria-current] svg {
 .row + .row {
   border-top: 1px solid var(--line);
 }
+.bypass {
+  align-items: flex-start;
+}
+.routingHeading {
+  margin: 26px 0 14px;
+}
+#language {
+  max-width: 55%;
+  padding: 8px 10px;
+  background: #ffffff0d;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+}
+#language:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.bypass .info {
+  gap: 6px;
+}
+.bypass .actions small {
+  font-size: 12px;
+}
+.bypass textarea {
+  min-height: 84px;
+  margin: 8px 0;
+  padding: 10px 12px;
+}
+.appUpdate {
+  flex-wrap: wrap;
+}
+.appUpdate .info {
+  min-width: 154px;
+}
 .row > svg,
 .tile,
 .empty > svg {

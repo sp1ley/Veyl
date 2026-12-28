@@ -9,6 +9,7 @@ use std::{
     time::Duration,
 };
 use uuid::Uuid;
+pub mod app;
 
 const CORE: &str = "XTLS/Xray-core";
 const IP: &str = "v2fly/geoip";
@@ -44,11 +45,14 @@ async fn download(
     url: Url,
     max: usize,
 ) -> Result<(Vec<u8>, reqwest::header::HeaderMap)> {
-    let mut res = http
-        .get(url)
-        .send()
-        .await
-        .map_err(|_| NET)?
+    let response = http.get(url).send().await.map_err(|_| NET)?;
+    read_response(response, max).await
+}
+async fn read_response(
+    response: reqwest::Response,
+    max: usize,
+) -> Result<(Vec<u8>, reqwest::header::HeaderMap)> {
+    let mut res = response
         .error_for_status()
         .map_err(|e| format!("HTTP {}. {NET}", e.status().unwrap().as_u16()))?;
     let mut bytes = Vec::new();
@@ -89,9 +93,18 @@ struct Asset {
 }
 impl Release {
     async fn get(http: &Client, repo: &str) -> Result<Self> {
+        Self::latest(http, repo).await?.ok_or_else(|| BAD.into())
+    }
+    async fn latest(http: &Client, repo: &str) -> Result<Option<Self>> {
         let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-        let body = load(http, Url::parse(&url).unwrap(), 2 * 1024 * 1024).await?;
-        serde_json::from_slice(&body).map_err(|_| BAD.into())
+        let response = http.get(url).send().await.map_err(|_| NET)?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let body = read_response(response, 2 * 1024 * 1024).await?.0;
+        serde_json::from_slice(&body)
+            .map(Some)
+            .map_err(|_| BAD.into())
     }
     async fn asset(&self, http: &Client, repo: &str, name: &str) -> Result<Vec<u8>> {
         let asset = self.assets.iter().find(|a| a.name == name).ok_or(BAD)?;

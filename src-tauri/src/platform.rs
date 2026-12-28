@@ -59,15 +59,18 @@ pub fn wait_for_restart() -> Result<bool> {
         Foundation::{ERROR_INVALID_PARAMETER, WAIT_OBJECT_0},
         System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
     };
-    let Some(pid) = std::env::args_os().nth(1).and_then(|arg| {
-        arg.to_str()?
-            .strip_prefix("--veyl-tun-after=")?
-            .parse::<u32>()
-            .ok()
+    let Some((pid, tun)) = std::env::args_os().nth(1).and_then(|arg| {
+        let (key, value) = arg.to_str()?.split_once('=')?;
+        let tun = match key {
+            "--veyl-tun-after" => true,
+            "--veyl-update-after" => false,
+            _ => return None,
+        };
+        Some((value.parse::<u32>().ok()?, tun))
     }) else {
         return Ok(false);
     };
-    if !admin() || pid == 0 || pid == std::process::id() {
+    if (tun && !admin()) || pid == 0 || pid == std::process::id() {
         return Ok(false);
     }
     let error = "Не удалось дождаться закрытия предыдущего окна Veyl.";
@@ -83,7 +86,7 @@ pub fn wait_for_restart() -> Result<bool> {
             Err(_) => return Err(error.into()),
         }
     }
-    Ok(true)
+    Ok(tun)
 }
 
 pub fn protect(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>> {

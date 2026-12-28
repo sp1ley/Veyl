@@ -122,7 +122,12 @@ impl Session {
     pub fn running(&mut self) -> bool {
         self.process.running()
     }
-    pub fn launch(dir: &Path, profile: &profiles::Profile, tun: bool) -> Result<Self> {
+    pub fn launch(
+        dir: &Path,
+        profile: &profiles::Profile,
+        tun: bool,
+        sites: &[String],
+    ) -> Result<Self> {
         if tun && !platform::admin() {
             return Err("Для TUN запустите Veyl от имени администратора.".into());
         }
@@ -134,7 +139,8 @@ impl Session {
                 .map_err(|_| "Нет свободного порта")?
                 .port()
         };
-        let config = profiles::runtime(profile, tun, port, "veyl-in");
+        let mut config = profiles::runtime(profile, tun, port, "veyl-in");
+        crate::bypass::apply(&mut config, sites)?;
         test(dir, &config)?;
         journal::record("info", "Xray", "Конфигурация прошла проверку");
         let mut process = Process::start(dir, &config, false)?;
@@ -187,7 +193,7 @@ mod tests {
             .0
             .remove(0);
         test(dir, &profiles::runtime(&p, false, 12224, "veyl-in")).unwrap();
-        let session = Session::launch(dir, &profile, false).unwrap();
+        let session = Session::launch(dir, &profile, false, &[]).unwrap();
         let address = ("127.0.0.1", session.port);
         std::net::TcpStream::connect(address).unwrap();
         drop(session);

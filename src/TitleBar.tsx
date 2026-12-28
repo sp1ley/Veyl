@@ -1,15 +1,9 @@
+import { useI18n } from './i18n'
 import appIcon from '../src-tauri/icons/64x64.png'
 import { useEffect, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { CloudDownload, Copy, ListFilter, Minus, PanelLeft, Power, Settings, Square, X } from 'lucide-react'
-
-const tabs = [
-  [0, 'Подключение', Power],
-  [3, 'Журнал', ListFilter],
-  [1, 'Обновления', CloudDownload],
-  [2, 'Настройки', Settings],
-] as const
 
 export function TitleBar({
   tab,
@@ -17,6 +11,7 @@ export function TitleBar({
   collapsed,
   toggle,
   outdated,
+  appUpdate,
   onError,
 }: {
   tab: number
@@ -24,8 +19,16 @@ export function TitleBar({
   collapsed: boolean
   toggle: () => void
   outdated: boolean
+  appUpdate?: string | null
   onError: (msg: string) => void
 }) {
+  const { t } = useI18n()
+  const tabs = [
+    [0, t('Подключение'), Power],
+    [3, t('Журнал'), ListFilter],
+    [1, t('Обновления'), CloudDownload],
+    [2, t('Настройки'), Settings],
+  ] as const
   const [maximized, setMaximized] = useState(false)
   useEffect(() => {
     if (!isTauri()) return
@@ -46,7 +49,7 @@ export function TitleBar({
       await win[type]()
       if (type === 'toggleMaximize') setMaximized(await win.isMaximized())
     } catch {
-      onError('Не удалось изменить состояние окна')
+      onError(t('Не удалось изменить состояние окна'))
     }
   }
   return (
@@ -63,34 +66,37 @@ export function TitleBar({
         />
         <strong data-tauri-drag-region="">Veyl</strong>
         {collapsed && (
-          <button className="icon" aria-expanded={false} title="Показать серверы" onClick={toggle}>
+          <button className="icon" aria-expanded={false} title={t('Показать серверы')} onClick={toggle}>
             <PanelLeft />
           </button>
         )}
       </div>
-      <nav aria-label="Разделы" data-tauri-drag-region="">
+      <nav aria-label={t('Разделы')} data-tauri-drag-region="">
         {tabs.map(([id, name, Icon]) => (
           <button
             key={id}
-            title={name}
+            title={id === 1 && appUpdate ? t('Доступна Veyl ') + appUpdate : name}
             aria-label={name}
             aria-current={tab === id ? 'page' : undefined}
             onClick={() => go(id)}
           >
             <Icon size={16} />
-            <span>{name}</span>
+            <span>{id === 1 && appUpdate ? t('Обновить · ') + appUpdate : name}</span>
             {id === 1 && outdated && <i className="badge" />}
           </button>
         ))}
       </nav>
       <div className="winButtons">
-        <button title="Свернуть" onClick={() => action('minimize')}>
+        <button title={t('Свернуть')} onClick={() => action('minimize')}>
           <Minus />
         </button>
-        <button title={maximized ? 'Восстановить' : 'Развернуть'} onClick={() => action('toggleMaximize')}>
+        <button
+          title={maximized ? t('Восстановить') : t('Развернуть')}
+          onClick={() => action('toggleMaximize')}
+        >
           {maximized ? <Copy /> : <Square />}
         </button>
-        <button title="Закрыть" onClick={() => action('close')}>
+        <button title={t('Свернуть в трей')} onClick={() => action('close')}>
           <X />
         </button>
       </div>

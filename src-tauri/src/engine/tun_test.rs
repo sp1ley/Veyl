@@ -137,3 +137,45 @@ fn tun_dispatch() {
         assert_eq!(observed, if legacy { "192.0.2.47" } else { "veyl.test" });
     }
 }
+
+#[test]
+#[ignore = "requires VEYL_XRAY_DIR, all traffic stays on loopback"]
+fn direct_site_has_priority() {
+    let path = std::env::var("VEYL_XRAY_DIR").unwrap();
+    let dir = Path::new(&path);
+    let raw = json!({
+        "outbounds":[{"protocol":"blackhole","tag":"deny"}],
+        "routing":{"rules":[{"type":"field","network":"tcp,udp","outboundTag":"deny"}]}
+    });
+    let profile = profiles::parse(&raw.to_string(), None, "local".into())
+        .unwrap()
+        .0
+        .remove(0);
+    for tun in [true, false] {
+        let origin = TcpListener::bind((LOCAL, 0)).unwrap();
+        origin.set_nonblocking(true).unwrap();
+        let mut config = profiles::runtime(&profile, tun, 1080, "veyl-in");
+        crate::bypass::apply(&mut config, &["veyl.test".into(), "tiktok".into()]).unwrap();
+        super::test(dir, &config).unwrap();
+        let (_process, port) = start(dir, config, LOCAL, origin.local_addr().unwrap().port());
+        let request = |host: &str| {
+            let mut socket = TcpStream::connect((LOCAL, port)).unwrap();
+            socket.set_read_timeout(Some(WAIT)).unwrap();
+            write!(
+                socket,
+                "GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            socket
+        };
+        let mut other = request("notveyl.test");
+        let _ = other.read(&mut [0; 16]);
+        assert!(origin.accept().is_err());
+        let _allowed = request("www.veyl.test");
+        let mut stream = super::local_transfer::accept(&origin);
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        let mut prefix = [0; 5];
+        stream.read_exact(&mut prefix).unwrap();
+        assert_eq!(&prefix, b"GET /");
+    }
+}
