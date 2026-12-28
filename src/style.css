@@ -12,8 +12,9 @@
   --side: #222225;
   --muted: #a3a3ab;
   --line: #ffffff13;
-  --accent: #62b2ff;
-  --action: #087df0;
+  --accent: #71dfff;
+  --action: #2459d6;
+  --success: #69efcf;
   --light: #f5f5f7;
   color: var(--light);
   background: var(--bg);
@@ -124,7 +125,7 @@ small,
     0 1px 2px #0001;
 }
 .primary:hover:not(:disabled) {
-  background: #2291ff;
+  background: #3268e9;
 }
 .secondary,
 .icon:hover:not(:disabled) {
@@ -331,37 +332,48 @@ nav button[aria-current] svg {
   display: flex;
   align-items: center;
   flex-direction: column;
-  --blue: 50 152 255;
-  --deep: #075ae0;
-  --rim: #86ceff;
-  --glint: #b4edff;
+  --glow: 50 131 255;
+  --deep: #112664;
+  --face: #2251ea;
+  --rim: #32caff;
+  --glint: #9dfff9;
+  --symbol: #e1faff;
 }
 .degraded .control {
-  --blue: 246 154 52;
-  --deep: #bd5504;
+  --glow: 246 154 52;
+  --deep: #873508;
+  --face: #dd680c;
   --rim: #ffd18c;
   --glint: #ffebbf;
+  --symbol: #fff7eb;
 }
 .dnsWarning {
   color: #ffd18c;
 }
 .live .control {
-  --blue: 36 204 136;
-  --deep: #029254;
-  --rim: #74f6c1;
-  --glint: #ccffe1;
+  --glow: 40 242 222;
+  --deep: #0a99bd;
+  --face: #43ecd5;
+  --rim: #9dfff9;
+  --glint: #e1faff;
+  --symbol: #092048;
 }
 .power {
   width: clamp(145px, 23vh, 208px);
   aspect-ratio: 1;
   border-radius: 50%;
-  color: #fff;
+  color: var(--symbol);
   position: relative;
   isolation: isolate;
-  background: linear-gradient(145deg, #ffffff85, #ffffff0f 30%, #ffffff12 67%, #ffffff52);
+  background: conic-gradient(from 25deg, var(--deep), var(--rim), var(--glint) 35%, var(--deep) 56%, var(--rim) 81%, var(--deep));
   box-shadow:
-    0 18px 42px -20px rgb(var(--blue) / 0.38),
-    0 0 110px rgb(var(--blue) / 0.09);
+    0 0 0 6px rgb(var(--glow) / 0.08),
+    0 12px 48px -12px rgb(var(--glow) / 0.32),
+    0 0 108px rgb(var(--glow) / 0.17);
+}
+.power:focus-visible {
+  outline-color: white;
+  outline-offset: 7px;
 }
 .power:disabled {
   opacity: 1;
@@ -377,27 +389,26 @@ nav button[aria-current] svg {
   pointer-events: none;
 }
 .power:before {
-  inset: 1px;
-  background: linear-gradient(155deg, #373c45, #242930 52%, #303845);
-  box-shadow: inset 0 1px 5px #ffffff18;
+  inset: 2px;
+  background: #080f32;
+  box-shadow: inset 0 0 12px rgb(var(--glow) / 0.38);
 }
 .lens {
   inset: 5%;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 79% 112%, var(--glint), transparent 44%),
-    radial-gradient(ellipse at 20% 5%, var(--rim), transparent 68%),
-    linear-gradient(145deg, rgb(var(--blue)), var(--deep) 72%, rgb(var(--blue)));
+    radial-gradient(ellipse at 76% 113%, var(--glint), transparent 38%),
+    radial-gradient(ellipse at 16% -7%, var(--rim), transparent 54%),
+    linear-gradient(150deg, var(--face) 19%, var(--deep) 72%, var(--face));
   box-shadow:
-    inset 0 1px 1.5px #ffffffbb,
-    inset 0 -2px 6px var(--rim),
-    0 4px 14px #0002;
+    inset 0 1px 1px var(--glint),
+    inset 0 -2px 7px var(--rim);
   transition: filter 0.25s;
 }
 .lens:before {
-  inset: 1% 4% 68% 7%;
-  background: linear-gradient(170deg, #ffffff34, transparent 58%);
-  transform: rotate(-18deg);
+  inset: -14% 12% 45% -21%;
+  background: linear-gradient(155deg, #ffffff38, transparent 84%);
+  transform: rotate(-28deg);
 }
 .lens:after {
   inset: 2%;
@@ -407,7 +418,7 @@ nav button[aria-current] svg {
   position: relative;
   width: 38%;
   height: 38%;
-  filter: drop-shadow(0 2px 4px #001c5f38);
+  filter: drop-shadow(0 1px 7px rgb(var(--glow) / 0.6));
   stroke-width: 1.95;
 }
 .power:hover:not(:disabled) .lens {
@@ -551,9 +562,10 @@ button[role='switch'] span {
   transition: transform 0.2s;
 }
 button[role='switch'][aria-checked='true'] {
-  background: #32c765;
+  background: var(--accent);
 }
 button[role='switch'][aria-checked='true'] span {
+  background: var(--bg);
   transform: translateX(19px);
 }
 .empty {
@@ -742,9 +754,9 @@ option {
   background: #ffffff09;
 }
 .server.chosen {
-  background: #146ed5;
+  background: linear-gradient(108deg, #214da4, #17336a);
   color: white;
-  box-shadow: inset 0 1px 0 #ffffff17;
+  box-shadow: inset 3px 0 var(--accent), inset 0 0 0 1px #82ceff42;
 }
 .pick {
   flex: 1;
@@ -798,7 +810,7 @@ option {
   width: 40px;
 }
 .activeDot {
-  background: #6defaa;
+  background: var(--success);
   border-radius: 50%;
   height: 7px;
   width: 7px;
@@ -821,7 +833,7 @@ option {
   font-size: 12px;
 }
 .latency {
-  color: #71dca0;
+  color: var(--success);
   font-variant-numeric: tabular-nums;
 }
 .latency.medium {
@@ -852,7 +864,7 @@ progress::-webkit-progress-bar {
   background: #ffffff18;
 }
 progress::-webkit-progress-value {
-  background: var(--accent);
+  background: linear-gradient(90deg, #4288ff, var(--accent));
   border-radius: 5px;
 }
 .append {
@@ -1222,7 +1234,7 @@ textarea {
   margin-top: 1px;
 }
 .entry.ok svg {
-  color: #70d39b;
+  color: var(--success);
 }
 .entry.warn svg {
   color: #ffbc5f;

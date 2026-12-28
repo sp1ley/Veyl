@@ -113,10 +113,10 @@ fn access(line: &str) -> Option<String> {
 
 #[test]
 fn access_excludes_secrets() {
-    let line = "from 127.0.0.1:1345 accepted https://user:key@example.org:443/private?secret [ponyx-in -> proxy] email: hidden";
+    let line = "from 127.0.0.1:1345 accepted https://user:key@example.org:443/private?secret [veyl-in -> proxy] email: hidden";
     assert_eq!(
         access(line).unwrap(),
-        "from 127.0.0.1:1345 accepted tcp:example.org:443 [ponyx-in -> proxy]"
+        "from 127.0.0.1:1345 accepted tcp:example.org:443 [veyl-in -> proxy]"
     );
     assert!(access("from server invalid config").is_none());
 }

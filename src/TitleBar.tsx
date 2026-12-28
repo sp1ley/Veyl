@@ -61,7 +61,7 @@ export function TitleBar({
           alt=""
           draggable={false}
         />
-        <strong data-tauri-drag-region="">PonyX</strong>
+        <strong data-tauri-drag-region="">Veyl</strong>
         {collapsed && (
           <button className="icon" aria-expanded={false} title="Показать серверы" onClick={toggle}>
             <PanelLeft />

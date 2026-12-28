@@ -31,9 +31,9 @@ pub fn request_tun_restart() -> Result<()> {
     if admin() {
         return Err("Права администратора уже есть".into());
     }
-    let exe = std::env::current_exe().map_err(|_| "Не найден путь к PonyX")?;
-    let dir = exe.parent().ok_or("Не найдена папка PonyX")?;
-    let args = format!("--ponyx-tun-after={}", std::process::id());
+    let exe = std::env::current_exe().map_err(|_| "Не найден путь к Veyl")?;
+    let dir = exe.parent().ok_or("Не найдена папка Veyl")?;
+    let args = format!("--veyl-tun-after={}", std::process::id());
     // Neither the executable nor its arguments come from the webview.
     let result = unsafe {
         ShellExecuteW(
@@ -47,7 +47,7 @@ pub fn request_tun_restart() -> Result<()> {
     };
     if result.0 as isize <= 32 {
         return Err(
-            "Перезапуск отменён или Windows не разрешила запуск. PonyX остаётся открытым.".into(),
+            "Перезапуск отменён или Windows не разрешила запуск. Veyl остаётся открытым.".into(),
         );
     }
     Ok(())
@@ -61,7 +61,7 @@ pub fn wait_for_restart() -> Result<bool> {
     };
     let Some(pid) = std::env::args_os().nth(1).and_then(|arg| {
         arg.to_str()?
-            .strip_prefix("--ponyx-tun-after=")?
+            .strip_prefix("--veyl-tun-after=")?
             .parse::<u32>()
             .ok()
     }) else {
@@ -70,7 +70,7 @@ pub fn wait_for_restart() -> Result<bool> {
     if !admin() || pid == 0 || pid == std::process::id() {
         return Ok(false);
     }
-    let error = "Не удалось дождаться закрытия предыдущего окна PonyX.";
+    let error = "Не удалось дождаться закрытия предыдущего окна Veyl.";
     unsafe {
         match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
             Ok(handle) => {
@@ -124,7 +124,7 @@ pub fn protect(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>> {
 
 pub fn save(path: &Path, data: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp");
-    fs::write(&tmp, data).map_err(|_| "Не удалось сохранить данные PonyX")?;
+    fs::write(&tmp, data).map_err(|_| "Не удалось сохранить данные Veyl")?;
     unsafe {
         MoveFileExW(
             &HSTRING::from(tmp.as_os_str()),
@@ -132,7 +132,7 @@ pub fn save(path: &Path, data: &[u8]) -> Result<()> {
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
         )
     }
-    .map_err(|_| "Не удалось заменить файл PonyX".into())
+    .map_err(|_| "Не удалось заменить файл Veyl".into())
 }
 
 pub fn job(child: &Child) -> windows::core::Result<OwnedHandle> {

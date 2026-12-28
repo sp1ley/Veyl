@@ -34,7 +34,7 @@ fn start(dir: &Path, mut config: Value, dest: &str, port: u16) -> (Process, u16)
 
 fn dns(port: u16, tcp: bool) -> bool {
     let request =
-        b"\x41\x55\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x05ponyx\x04test\x00\x00\x01\x00\x01";
+        b"\x41\x55\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x04veyl\x04test\x00\x00\x01\x00\x01";
     let mut answer = [0u8; 1024];
     let size = if tcp {
         let mut sock = TcpStream::connect((LOCAL, port)).unwrap();
@@ -65,7 +65,7 @@ fn dns(port: u16, tcp: bool) -> bool {
 fn destination(proxy: &TcpListener, port: u16) -> String {
     let mut browser = TcpStream::connect((LOCAL, port)).unwrap();
     browser
-        .write_all(b"GET / HTTP/1.1\r\nHost: ponyx.test\r\nConnection: close\r\n\r\n")
+        .write_all(b"GET / HTTP/1.1\r\nHost: veyl.test\r\nConnection: close\r\n\r\n")
         .unwrap();
     proxy.set_nonblocking(true).unwrap();
     let mut stream = super::local_transfer::accept(proxy);
@@ -97,12 +97,12 @@ fn destination(proxy: &TcpListener, port: u16) -> String {
 #[test]
 #[ignore = "uses the official Xray binary, no real VPN or internet"]
 fn tun_dispatch() {
-    let path = std::env::var("PONYX_XRAY_DIR").unwrap();
+    let path = std::env::var("VEYL_XRAY_DIR").unwrap();
     let dir = Path::new(&path);
     let proxy = TcpListener::bind((LOCAL, 0)).unwrap();
     let raw = json!({
         "inbounds":[{"protocol":"socks","sniffing":{"enabled":true,"routeOnly":false,"destOverride":["http","tls"]}}],
-        "dns":{"hosts":{"ponyx.test":"192.0.2.47"},"servers":["https://192.0.2.1/dns-query"],"queryStrategy":"UseIP"},
+        "dns":{"hosts":{"veyl.test":"192.0.2.47"},"servers":["https://192.0.2.1/dns-query"],"queryStrategy":"UseIP"},
         "outbounds":[{"protocol":"socks","tag":"proxy","settings":{"address":LOCAL,"port":proxy.local_addr().unwrap().port()}},{"tag":"block","protocol":"blackhole"}],
         "routing":{"domainStrategy":"IPIfNonMatch","rules":[
             {"type":"field","network":"udp","port":"443","outboundTag":"block"},
@@ -115,7 +115,7 @@ fn tun_dispatch() {
         .0
         .remove(0);
     for legacy in [true, false] {
-        let mut config = profiles::runtime(&profile, true, 0, "ponyx-in");
+        let mut config = profiles::runtime(&profile, true, 0, "veyl-in");
         if legacy {
             config["routing"] = raw["routing"].clone();
             config["outbounds"] = raw["outbounds"].clone();
@@ -134,6 +134,6 @@ fn tun_dispatch() {
         let (_web, port) = start(dir, config, "192.0.2.47", 80);
         let observed = destination(&proxy, port);
         println!("legacy={legacy} DNS={udp_ok} upstream destination={observed}");
-        assert_eq!(observed, if legacy { "192.0.2.47" } else { "ponyx.test" });
+        assert_eq!(observed, if legacy { "192.0.2.47" } else { "veyl.test" });
     }
 }

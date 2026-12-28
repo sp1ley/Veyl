@@ -10,8 +10,8 @@ fn startup_hidden() {
         !tauri::is_dev(),
         "Run with --features tauri/custom-protocol"
     );
-    let root = std::env::temp_dir().join(format!("ponyx-ui-{}", Uuid::new_v4()));
-    let dir = portable::data_dir(&root.join("PonyX.exe")).unwrap();
+    let root = std::env::temp_dir().join(format!("veyl-ui-{}", Uuid::new_v4()));
+    let dir = portable::data_dir(&root.join("Veyl.exe")).unwrap();
     let mut client = Client::new(dir.clone()).unwrap();
     // Simulate the handoff after UAC without requesting elevation in a test.
     client.restarted_for_tun = true;
@@ -78,14 +78,14 @@ fn startup_hidden() {
                           if(saved.profiles.length!==1002||!saved.profiles.some(p=>p.group==='local'&&p.name.endsWith('Sample-7')))throw Error();
                           if(!saved.profiles.some(p=>p.group===group&&p.favorite&&p.name==='Edited'))throw Error();
                           await manage({op:'remove',id:group,group:true});
-                          document.title='PonyX-test-ready';
-                        })().catch(()=>{document.title='PonyX-test-failed'});
+                          document.title='Veyl-test-ready';
+                        })().catch(()=>{document.title='Veyl-test-failed'});
                     });
                     readyObserver.observe(document, {subtree:true, childList:true, characterData:true});
                 "#)
                 .on_document_title_changed(move|_,title|{
-                    if title=="PonyX-test-failed" {let _=ready.send(std::time::Duration::ZERO);}
-                    if title=="PonyX-test-ready" {
+                    if title=="Veyl-test-failed" {let _=ready.send(std::time::Duration::ZERO);}
+                    if title=="Veyl-test-ready" {
                         let _ = ready.send(start.elapsed());
                     }
                 })

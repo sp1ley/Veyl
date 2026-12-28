@@ -114,7 +114,7 @@ function GroupEditor({ dialog, active, open, busy, run }: Props) {
             </select>
           </label>
           <p>
-            Проверяем подписку, пока PonyX открыт и нет активного подключения. Личные серверы и правки
+            Проверяем подписку, пока Veyl открыт и нет активного подключения. Личные серверы и правки
             сохраняются.
           </p>
         </>
@@ -438,7 +438,7 @@ export function Editor(props: Props) {
             ' (' +
             (d.tun ? 'TUN' : 'системный прокси') +
             ').'
-          : 'PonyX скачает с GitHub официальный Xray, Wintun и обе базы Geo в папку data рядом с программой.'
+          : 'Veyl скачает с GitHub официальный Xray, Wintun и обе базы Geo в папку data рядом с программой.'
     body = (
       <div className="stack">
         <h2>{title}</h2>

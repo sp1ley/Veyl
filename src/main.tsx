@@ -154,7 +154,7 @@ function App() {
     working(label)
     fail('')
     try {
-      if (!isTauri()) throw Error('Откройте PonyX в приложении Windows')
+      if (!isTauri()) throw Error('Откройте Veyl в приложении Windows')
       await action()
     } catch (e) {
       if (dialog) fail(String(e))
@@ -407,7 +407,7 @@ function App() {
                         TUN включён · Открыть журнал <ChevronRight size={14} />
                       </button>
                     ) : tun && !admin ? (
-                      'Требуется перезапуск PonyX'
+                      'Требуется перезапуск Veyl'
                     ) : session ? (
                       elapsed(session.seconds)
                     ) : current ? (
@@ -582,13 +582,13 @@ function App() {
                       <div className="info">
                         <strong>Портативная версия</strong>
                         <small>
-                          Файлы хранятся в папке data рядом с PonyX.exe. Профили защищены для текущей
+                          Файлы хранятся в папке data рядом с Veyl.exe. Профили защищены для текущей
                           учётной записи Windows.
                         </small>
                       </div>
                     </div>
                   </div>
-                  <p className="note">PonyX 0.4.1 · Windows x64</p>
+                  <p className="note">Veyl 0.4.1 · Windows x64</p>
                 </>
               )}
             </motion.section>

@@ -38,7 +38,7 @@ fn transfer(port: u16, origin: TcpListener) -> (Duration, Duration) {
         let mut conn = accept(&origin);
         let mut request = String::new();
         BufReader::new(&conn).read_line(&mut request).unwrap();
-        assert!(request.starts_with("GET /ponyx "));
+        assert!(request.starts_with("GET /veyl "));
         write!(
             conn,
             "HTTP/1.1 200 OK\r\nContent-Length: {SIZE}\r\nConnection: close\r\n\r\n"
@@ -54,7 +54,7 @@ fn transfer(port: u16, origin: TcpListener) -> (Duration, Duration) {
     socket.set_write_timeout(Some(WAIT)).unwrap();
     write!(
         socket,
-        "GET http://{addr}/ponyx HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+        "GET http://{addr}/veyl HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
     )
     .unwrap();
     let mut response = BufReader::new(socket);
@@ -80,9 +80,9 @@ fn transfer(port: u16, origin: TcpListener) -> (Duration, Duration) {
 }
 
 #[test]
-#[ignore = "requires PONYX_XRAY_DIR with official Windows Xray"]
+#[ignore = "requires VEYL_XRAY_DIR with official Windows Xray"]
 fn vless_http() {
-    let path = std::env::var("PONYX_XRAY_DIR").unwrap();
+    let path = std::env::var("VEYL_XRAY_DIR").unwrap();
     let dir = Path::new(&path);
     let port = TcpListener::bind((LOCAL, 0))
         .unwrap()

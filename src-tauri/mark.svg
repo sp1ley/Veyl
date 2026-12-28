@@ -1,13 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
-<defs>
- <linearGradient id="glass" x2=".28" y2="1">
- <stop stop-color="#6acaff"/><stop offset=".45" stop-color="#188afa"/><stop offset="1" stop-color="#0950cf"/>
- </linearGradient>
- <linearGradient id="ribbon" x1="0" x2="1" y2="1">
- <stop stop-color="#fff"/><stop offset=".4" stop-color="#c1ebff"/><stop offset=".65" stop-color="#84c8ff"/><stop offset="1" stop-color="#fff"/>
- </linearGradient>
-</defs>
-<rect x="4" y="4" width="120" height="120" rx="29" fill="url(#glass)" stroke="#fff" stroke-opacity=".28"/>
-<path d="M28 34h15c7 0 10 2 15 9l42 51H85c-7 0-10-2-15-9Z" fill="url(#ribbon)"/>
-<path d="M28 94h15c7 0 10-2 15-9l42-51H85c-7 0-10 2-15 9Z" fill="white"/>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2=".7" y2="1">
+      <stop stop-color="#214da4"/>
+      <stop offset=".54" stop-color="#112664"/>
+      <stop offset="1" stop-color="#080f32"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".2" y1="0" x2=".72" y2=".92">
+      <stop stop-color="#9dfff9"/>
+      <stop offset=".43" stop-color="#32caff"/>
+      <stop offset="1" stop-color="#2251ea"/>
+    </linearGradient>
+    <linearGradient id="wing" x1=".7" y1=".1" x2=".31" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".5" stop-color="#e1faff"/>
+      <stop offset="1" stop-color="#82ceff"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="122" height="122" rx="31" fill="url(#tile)" stroke="#77baff" stroke-opacity=".5" stroke-width="2"/>
+  <path fill="url(#fold)" d="M20 35h15c7 0 12 3 15 10l25 53H60c-5 0-9-3-11-8Z"/>
+  <path fill="url(#wing)" d="M49 90c3 5 7 3 10-4l21-48c2-5 6-8 12-9l18-3-30 67c-2 5-6 8-12 8h-5c-7 0-11-4-14-11Z"/>
 </svg>

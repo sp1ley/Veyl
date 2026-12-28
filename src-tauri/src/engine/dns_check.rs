@@ -34,7 +34,7 @@ impl Check {
                 let Some(state) = weak.upgrade() else { return };
                 if result == HEALTHY {
                     state.store(result, Ordering::Release);
-                    journal::record("ok", "TUN", "DNS подписки ответил через адаптер PonyX");
+                    journal::record("ok", "TUN", "DNS подписки ответил через адаптер Veyl");
                     return;
                 }
                 if attempt == 2 {
@@ -44,7 +44,7 @@ impl Check {
                         "TUN",
                         match result {
                             ADAPTER => {
-                                "Нет доступа к DNS через адаптер PonyX. Проверьте конфликты с другими VPN."
+                                "Нет доступа к DNS через адаптер Veyl. Проверьте конфликты с другими VPN."
                             }
                             REJECTED => {
                                 "DNS подписки не вернул адрес для example.com. Проверьте настройки DNS и маршруты."

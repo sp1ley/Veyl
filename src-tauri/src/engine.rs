@@ -124,7 +124,7 @@ impl Session {
     }
     pub fn launch(dir: &Path, profile: &profiles::Profile, tun: bool) -> Result<Self> {
         if tun && !platform::admin() {
-            return Err("Для TUN запустите PonyX от имени администратора.".into());
+            return Err("Для TUN запустите Veyl от имени администратора.".into());
         }
         let port = if tun {
             0
@@ -134,7 +134,7 @@ impl Session {
                 .map_err(|_| "Нет свободного порта")?
                 .port()
         };
-        let config = profiles::runtime(profile, tun, port, "ponyx-in");
+        let config = profiles::runtime(profile, tun, port, "veyl-in");
         test(dir, &config)?;
         journal::record("info", "Xray", "Конфигурация прошла проверку");
         let mut process = Process::start(dir, &config, false)?;
@@ -171,22 +171,22 @@ mod tun_test;
 mod tests {
     use super::*;
     #[test]
-    #[ignore = "requires PONYX_XRAY_DIR with official Windows Xray"]
+    #[ignore = "requires VEYL_XRAY_DIR with official Windows Xray"]
     fn loopback() {
-        let path = std::env::var("PONYX_XRAY_DIR").unwrap();
+        let path = std::env::var("VEYL_XRAY_DIR").unwrap();
         let dir = Path::new(&path);
         let sample = "vless://9a2c5334-420d-4413-bf69-21b07f611f48@example.org:443?security=tls&type=ws&path=%2Fa#Example";
         let profile = profiles::parse(sample, None, "test".into())
             .unwrap()
             .0
             .remove(0);
-        test(dir, &profiles::runtime(&profile, true, 0, "ponyx-in")).unwrap();
+        test(dir, &profiles::runtime(&profile, true, 0, "veyl-in")).unwrap();
         let reality = "vless://9a2c5334-420d-4413-bf69-21b07f611f48@example.org:443?security=reality&type=tcp&flow=xtls-rprx-vision&pbk=Retyj0mFgp0mZCxA4VqOU3R5kbWUx1jrv4CkDRXjTGI&sni=example.org&sid=aa";
         let p = profiles::parse(reality, None, "test".into())
             .unwrap()
             .0
             .remove(0);
-        test(dir, &profiles::runtime(&p, false, 12224, "ponyx-in")).unwrap();
+        test(dir, &profiles::runtime(&p, false, 12224, "veyl-in")).unwrap();
         let session = Session::launch(dir, &profile, false).unwrap();
         let address = ("127.0.0.1", session.port);
         std::net::TcpStream::connect(address).unwrap();

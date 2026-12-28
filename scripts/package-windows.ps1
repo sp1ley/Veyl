@@ -1,28 +1,28 @@
 $ErrorActionPreference = 'Stop'
-function Get-PonyXDigest([string]$FilePath) {
+function Get-VeylDigest([string]$FilePath) {
     $stream = [IO.File]::OpenRead($FilePath)
     $hash = [Security.Cryptography.SHA256]::Create()
     try { return [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '') }
     finally { $stream.Dispose(); $hash.Dispose() }
 }
 $root = Split-Path -Parent $PSScriptRoot
-$binary = Get-Item -LiteralPath (Join-Path $root 'src-tauri\target\x86_64-pc-windows-msvc\release\ponyx.exe')
+$binary = Get-Item -LiteralPath (Join-Path $root 'src-tauri\target\x86_64-pc-windows-msvc\release\veyl.exe')
 $version = $binary.VersionInfo.ProductVersion
-if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected PonyX version' }
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected Veyl version' }
 
 $out = New-Item -ItemType Directory -Force -Path (Join-Path $root 'release')
-$exe = Join-Path $out.FullName 'PonyX.exe'
+$exe = Join-Path $out.FullName 'Veyl.exe'
 $license = Join-Path $out.FullName 'LICENSE.txt'
-$zip = Join-Path $out.FullName "PonyX-$version-windows-x64.zip"
+$zip = Join-Path $out.FullName "Veyl-$version-windows-x64.zip"
 $spec = Get-Content -Raw -LiteralPath (Join-Path $root 'src-tauri\bundled-xray.json') | ConvertFrom-Json
 $cache = (New-Item -ItemType Directory -Force -Path (Join-Path $root 'src-tauri\target\bundle-cache')).FullName
 $source = Join-Path $cache 'Xray-windows-64.zip'
 if ($spec.core -notmatch '^v[0-9.]+$') { throw 'Invalid core version' }
-if (!(Test-Path -LiteralPath $source) -or (Get-PonyXDigest $source) -ne $spec.archive) {
+if (!(Test-Path -LiteralPath $source) -or (Get-VeylDigest $source) -ne $spec.archive) {
     $url = "https://github.com/XTLS/Xray-core/releases/download/$($spec.core)/Xray-windows-64.zip"
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $source -TimeoutSec 180
 }
-if ((Get-PonyXDigest $source) -ne $spec.archive) { throw 'Xray archive hash mismatch' }
+if ((Get-VeylDigest $source) -ne $spec.archive) { throw 'Xray archive hash mismatch' }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 # A fresh staging directory ensures local settings, browser caches and profiles
 # can never enter a release. Do not copy data back over an existing installation.
@@ -38,13 +38,13 @@ try {
             if (!$entry) { throw "Missing $name" }
             $file = Join-Path $core $name
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $file)
-            if ((Get-PonyXDigest $file) -ne $spec.files.$name) { throw "Invalid $name" }
+            if ((Get-VeylDigest $file) -ne $spec.files.$name) { throw "Invalid $name" }
         }
     } finally { $archive.Dispose() }
     [void](New-Item -ItemType Directory -Path (Join-Path $data 'webview'))
     [IO.File]::WriteAllText((Join-Path $data 'settings.json'), '{"selected":"","tun":false,"automatic":true}')
     [IO.File]::WriteAllBytes((Join-Path $data 'profiles.bin'), [byte[]]@())
-    Copy-Item -LiteralPath $binary.FullName -Destination (Join-Path $stage 'PonyX.exe')
+    Copy-Item -LiteralPath $binary.FullName -Destination (Join-Path $stage 'Veyl.exe')
     Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt')
     $notice = [IO.File]::ReadAllText((Join-Path $root 'node_modules\flag-icons\LICENSE'))
     [IO.File]::AppendAllText((Join-Path $stage 'LICENSE.txt'), [Environment]::NewLine + 'flag-icons' + [Environment]::NewLine + $notice)
@@ -62,7 +62,7 @@ try {
     } else {
         [IO.File]::Move($temp, $zip)
     }
-    Copy-Item -LiteralPath (Join-Path $stage 'PonyX.exe') -Destination $exe -Force
+    Copy-Item -LiteralPath (Join-Path $stage 'Veyl.exe') -Destination $exe -Force
     Copy-Item -LiteralPath (Join-Path $stage 'LICENSE.txt') -Destination $license -Force
     $local = Join-Path $out.FullName 'data'
     if (!(Test-Path -LiteralPath $local)) { [IO.Directory]::Move($data, $local) }

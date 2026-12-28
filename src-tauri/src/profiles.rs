@@ -273,7 +273,7 @@ pub fn parse(input: &str, source: Option<String>, group: String) -> Result<(Vec<
                                             )
                                     })
                                 }) {
-                                    *tag = json!("ponyx-in");
+                                    *tag = json!("veyl-in");
                                 }
                             }
                         }
@@ -361,7 +361,7 @@ fn profile_dns(config: &mut V, tag: &str) -> bool {
     if !config["routing"]["rules"].is_null() && !config["routing"]["rules"].is_array() {
         return false;
     }
-    let mut name = "ponyx-dns".to_string();
+    let mut name = "veyl-dns".to_string();
     while out.iter().any(|o| o["tag"] == name) {
         name.push('_')
     }
@@ -391,7 +391,7 @@ pub fn runtime(profile: &Profile, tun: bool, port: u16, tag: &str) -> V {
     let route_only = !tun || profile.route_only.unwrap_or(!dns_from_profile);
     let sniff = json!({"enabled":true,"destOverride":["http","tls","quic"],"routeOnly":route_only});
     let mut inbound = if tun {
-        json!({"protocol":"tun","settings":{"name":"PonyX","mtu":1500,"gateway":["10.75.0.1/30","fd75::1/126"],"dns":["1.1.1.1","2606:4700:4700::1111"],"autoSystemRoutingTable":["0.0.0.0/0","::/0"],"autoOutboundsInterface":"auto","autoSystemWfpBlockLeak":["dns"]}})
+        json!({"protocol":"tun","settings":{"name":"Veyl","mtu":1500,"gateway":["10.75.0.1/30","fd75::1/126"],"dns":["1.1.1.1","2606:4700:4700::1111"],"autoSystemRoutingTable":["0.0.0.0/0","::/0"],"autoOutboundsInterface":"auto","autoSystemWfpBlockLeak":["dns"]}})
     } else {
         json!({"listen":"127.0.0.1","port":port,"protocol":"mixed","settings":{"udp":true}})
     };
@@ -410,7 +410,7 @@ mod tests {
     pub const SAMPLE: &str = "vless://9a2c5334-420d-4413-bf69-21b07f611f48@example.org:443?security=tls&type=ws&path=%2Fa#Test%20One";
     #[test]
     fn tun_dns_is_scoped_to_the_adapter() {
-        let (p,_)=parse(r#"{"dns":{"servers":["https://8.8.8.8/dns-query","https://8.8.4.4/dns-query"],"queryStrategy":"UseIP"},"routing":{"domainStrategy":"IPIfNonMatch","rules":[{"network":"tcp,udp","balancerTag":"auto"}],"balancers":[{"tag":"auto","selector":["node"]}]},"outbounds":[{"tag":"node1","protocol":"vless"},{"tag":"ponyx-dns","protocol":"blackhole"}]}"#,None,"a".into()).unwrap();
+        let (p,_)=parse(r#"{"dns":{"servers":["https://8.8.8.8/dns-query","https://8.8.4.4/dns-query"],"queryStrategy":"UseIP"},"routing":{"domainStrategy":"IPIfNonMatch","rules":[{"network":"tcp,udp","balancerTag":"auto"}],"balancers":[{"tag":"auto","selector":["node"]}]},"outbounds":[{"tag":"node1","protocol":"vless"},{"tag":"veyl-dns","protocol":"blackhole"}]}"#,None,"a".into()).unwrap();
         let original = &p[0].config;
         let tun = runtime(&p[0], true, 0, "adapter");
         let mixed = runtime(&p[0], false, 8765, "mixed");
@@ -427,7 +427,7 @@ mod tests {
         assert_eq!(first["port"], "53");
         assert_eq!(first["ip"], tun["inbounds"][0]["settings"]["dns"]);
         assert_eq!(first["inboundTag"], json!(["adapter"]));
-        assert_eq!(first["outboundTag"], "ponyx-dns_");
+        assert_eq!(first["outboundTag"], "veyl-dns_");
         assert_eq!(first["outboundTag"], tun["outbounds"][2]["tag"]);
         for server in ["localhost", "https://resolver.example/dns-query"] {
             let mut custom = p[0].clone();
@@ -479,10 +479,10 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Local validation only, requires PONYX_SAMPLE and PONYX_XRAY_DIR"]
+    #[ignore = "Local validation only, requires VEYL_SAMPLE and VEYL_XRAY_DIR"]
     fn local_json_compatibility() {
-        let json = std::fs::read_to_string(std::env::var("PONYX_SAMPLE").unwrap()).unwrap();
-        let dir = std::path::PathBuf::from(std::env::var("PONYX_XRAY_DIR").unwrap());
+        let json = std::fs::read_to_string(std::env::var("VEYL_SAMPLE").unwrap()).unwrap();
+        let dir = std::path::PathBuf::from(std::env::var("VEYL_XRAY_DIR").unwrap());
         let expected = serde_json::from_str::<V>(&json)
             .unwrap()
             .as_array()
@@ -501,12 +501,12 @@ mod tests {
                     }
                     let single = crate::library::pin(p, n).unwrap();
                     assert!(single.config.pointer("/routing/balancers").is_none());
-                    crate::engine::test(&dir, &runtime(&single, false, 12121, "ponyx-in")).unwrap();
+                    crate::engine::test(&dir, &runtime(&single, false, 12121, "veyl-in")).unwrap();
                     pinned += 1;
                 }
             }
             for tun in [true, false] {
-                let config = runtime(p, tun, 12121, "ponyx-in");
+                let config = runtime(p, tun, 12121, "veyl-in");
                 if tun && config["inbounds"][0]["settings"]["dns"][0] == DNS_PEER {
                     dns += 1
                 }

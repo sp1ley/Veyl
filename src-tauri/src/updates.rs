@@ -28,7 +28,7 @@ const LIMIT: usize = 80 * 1024 * 1024;
 
 pub fn client() -> Result<Client> {
     Client::builder()
-        .user_agent(concat!("PonyX/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Veyl/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(120))
@@ -125,7 +125,7 @@ pub struct Versions {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Installation {
     // Downloaded updates live in their own UUID folders. The factory copy
-    // lives directly inside data/xray, with trusted hashes built into PonyX.
+    // lives directly inside data/xray, with trusted hashes built into Veyl.
     folder: Option<Uuid>,
     pub versions: Versions,
     hashes: Vec<String>,
@@ -250,9 +250,9 @@ pub async fn install(http: &Client, dir: &Path, geo: bool) -> Result<()> {
 
 #[cfg(test)]
 #[test]
-#[ignore = "PONYX_BUNDLE_DIR must point to a clean extracted release"]
+#[ignore = "VEYL_BUNDLE_DIR must point to a clean extracted release"]
 fn offline_bundle() -> Result<()> {
-    let data = PathBuf::from(std::env::var_os("PONYX_BUNDLE_DIR").unwrap()).join("data");
+    let data = PathBuf::from(std::env::var_os("VEYL_BUNDLE_DIR").unwrap()).join("data");
     let dir = data.join("xray");
     assert!(data.join("webview").is_dir());
     assert!(crate::portable::Settings::load(&data)?.selected.is_empty());
@@ -277,17 +277,17 @@ fn offline_bundle() -> Result<()> {
 #[tokio::test]
 #[ignore = "downloads official release assets into a fresh temp directory"]
 async fn live_updates() -> Result<()> {
-    let root = std::env::temp_dir().join(format!("ponyx-test-{}", Uuid::new_v4()));
-    let original = root.join("PonyX");
+    let root = std::env::temp_dir().join(format!("veyl-test-{}", Uuid::new_v4()));
+    let original = root.join("Veyl");
     let moved = root.join("Папка с пробелами");
-    let dir = crate::portable::data_dir(&original.join("PonyX.exe"))?.join("xray");
+    let dir = crate::portable::data_dir(&original.join("Veyl.exe"))?.join("xray");
     fs::create_dir(&dir).unwrap();
     let http = client()?;
     let outcome = async {
         let latest = check(&http).await?;
         install(&http, &dir, false).await?;
         fs::rename(&original, &moved).unwrap();
-        let dir = crate::portable::data_dir(&moved.join("PonyX.exe"))?.join("xray");
+        let dir = crate::portable::data_dir(&moved.join("Veyl.exe"))?.join("xray");
         current(&dir)?.unwrap().verify(&dir)?;
         install(&http, &dir, true).await?;
         let saved = current(&dir)?.unwrap();

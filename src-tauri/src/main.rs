@@ -156,11 +156,11 @@ async fn connect(state: State<'_, Client>, id: String, tun: bool) -> Result<()> 
     } else {
         "Системный прокси"
     };
-    record("info", "PonyX", format!("Подключение · {mode}"));
+    record("info", "Veyl", format!("Подключение · {mode}"));
     let result = connect_profile(&state, id, tun).await;
     match &result {
         Ok(()) => record("ok", "Xray", format!("Ядро запущено · {mode}")),
-        Err(e) => record("error", "PonyX", e.clone()),
+        Err(e) => record("error", "Veyl", e.clone()),
     }
     result
 }
@@ -193,7 +193,7 @@ async fn disconnect(state: State<'_, Client>) -> Result<()> {
     let _guard = state.operation.lock().await;
     let result = state.stop();
     match &result {
-        Ok(()) => record("info", "PonyX", "Соединение отключено"),
+        Ok(()) => record("info", "Veyl", "Соединение отключено"),
         Err(e) => record("error", "Windows", e.clone()),
     }
     result
@@ -209,7 +209,7 @@ async fn install(state: State<'_, Client>, geo: bool) -> Result<()> {
     let _guard = state.operation.lock().await;
     state.idle()?;
     let dir = state.dir.join("xray");
-    fs::create_dir_all(&dir).map_err(|_| "Не удалось создать data/xray рядом с PonyX.exe")?;
+    fs::create_dir_all(&dir).map_err(|_| "Не удалось создать data/xray рядом с Veyl.exe")?;
     updates::install(&state.http, &dir, geo)
         .await
         .inspect(|_| {
@@ -232,7 +232,7 @@ fn main() {
         Err(e) => return portable::show_error(&e),
     };
     let dir = match std::env::current_exe()
-        .map_err(|_| "Не удалось определить путь к PonyX.exe".to_owned())
+        .map_err(|_| "Не удалось определить путь к Veyl.exe".to_owned())
         .and_then(|exe| portable::data_dir(&exe))
     {
         Ok(dir) => dir,
@@ -252,7 +252,7 @@ fn main() {
             let mut client=Client::new(dir.clone())?;
             client.restarted_for_tun=restarted_for_tun;
             app.manage(client);
-            record("info","PonyX",concat!("Запуск PonyX ",env!("CARGO_PKG_VERSION")));
+            record("info","Veyl",concat!("Запуск Veyl ",env!("CARGO_PKG_VERSION")));
             match updates::current(&dir.join("xray")) {
                 Ok(Some(core))=>record("info","Xray",format!("Установлена версия {}",core.versions.core)),
                 _=>record("warn","Xray","Проверьте установку ядра в разделе обновлений"),
@@ -292,7 +292,7 @@ fn main() {
             install
         ])
         .build(tauri::generate_context!())
-        .expect("PonyX startup failed")
+        .expect("Veyl startup failed")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 let _ = app.state::<Client>().stop();

@@ -11,14 +11,14 @@ use windows::{
     core::{HSTRING, w},
 };
 
-const WRITE_ERROR: &str = "Нет доступа на запись рядом с PonyX.exe. Распакуйте всю папку PonyX в доступный каталог, например в «Документы».";
+const WRITE_ERROR: &str = "Нет доступа на запись рядом с Veyl.exe. Распакуйте всю папку Veyl в доступный каталог, например в «Документы».";
 
 pub fn show_error(message: &str) {
     unsafe {
         MessageBoxW(
             None,
             &HSTRING::from(message),
-            w!("PonyX"),
+            w!("Veyl"),
             MB_OK | MB_ICONERROR,
         );
     }
@@ -80,10 +80,10 @@ mod tests {
 
     #[test]
     fn folder_move() -> Result<()> {
-        let root = std::env::temp_dir().join(format!("ponyx-test-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("veyl-test-{}", Uuid::new_v4()));
         let start = root.join("Папка 1");
         let dest = root.join("New location");
-        let dir = data_dir(&start.join("PonyX.exe"))?;
+        let dir = data_dir(&start.join("Veyl.exe"))?;
         assert_eq!(dir, start.join("data"));
         let profiles = profiles::parse(
             r#"{"remarks":"Example","outbounds":[{"protocol":"freedom"}]}"#,
@@ -105,7 +105,7 @@ mod tests {
         client.save_library(&migrated)?;
         drop(client);
         fs::rename(&start, &dest).unwrap();
-        let dir = data_dir(&dest.join("PonyX.exe"))?;
+        let dir = data_dir(&dest.join("Veyl.exe"))?;
         let prefs = Settings::load(&dir)?;
         assert!(prefs.tun && !prefs.automatic);
         let moved = Client::new(dir)?;
@@ -117,10 +117,10 @@ mod tests {
 
     #[test]
     fn no_fallback_if_data_is_unwritable() {
-        let root = std::env::temp_dir().join(format!("ponyx-test-{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("veyl-test-{}", Uuid::new_v4()));
         fs::create_dir(&root).unwrap();
         fs::write(root.join("data"), b"occupied").unwrap();
-        assert!(data_dir(&root.join("PonyX.exe")).is_err());
+        assert!(data_dir(&root.join("Veyl.exe")).is_err());
         assert_eq!(fs::read(root.join("data")).unwrap(), b"occupied");
         fs::remove_dir_all(root).unwrap();
     }
