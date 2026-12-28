@@ -34,6 +34,7 @@ fn startup_hidden() {
         automatic: false,
         tun: false,
         selected: items[7].id.clone(),
+        ..Default::default()
     }
     .save(&dir)
     .unwrap();
@@ -45,10 +46,25 @@ fn startup_hidden() {
     let app=tauri::Builder::default().any_thread()
         .manage(client)
         .on_window_event(tray::window_event)
-        .invoke_handler(tauri::generate_handler![snapshot,status,preferences,save_preferences,manage,configuration,latency,read_events,clear_events,bypass::bypass_sites,bypass::save_bypass])
+        .invoke_handler(tauri::generate_handler![tray::sync_tray,tray::tray_view,tray::tray_action,snapshot,status,preferences,save_preferences,manage,configuration,latency,read_events,clear_events,bypass::bypass_sites,bypass::save_bypass])
         .setup(move|app|{
             tray::setup(app)?;
             assert!(app.tray_by_id("veyl").is_some());
+            journal::diagnostic("[Warning] [10] timeout https://private.test/secret");
+            let menu = tray::menu_window(app.handle()).initialization_script(r#"
+                const menuObserver = new MutationObserver(() => {
+                    const menu=document.querySelector('.trayMenu[lang="en"]');
+                    if(!menu || !menu.textContent.includes('Sample-7'))return;
+                    menuObserver.disconnect();
+                    const buttons=menu.querySelectorAll('button');
+                    if(buttons.length !== 5 || buttons[0].disabled || !buttons[1].disabled
+                        || menu.scrollHeight > menu.clientHeight) return;
+                    buttons[2].click();
+                    setTimeout(()=>document.querySelectorAll('.trayServers button')[9]?.click(),150);
+                });
+                menuObserver.observe(document, {subtree:true, childList:true, attributes:true});
+            "#).build()?;
+            assert!(!menu.is_visible()?);
             // An isolated browser profile. Only fixture data is used.
             let view=portable::window(app,&data)?
                 .visible(false).focused(false).skip_taskbar(true)
@@ -69,7 +85,8 @@ fn startup_hidden() {
                             await new Promise(resolve=>setTimeout(resolve,50));
                           if(!document.querySelector('.delayButton .unreachable'))throw Error();
                           const events=await invoke('read_events',{traffic:false});
-                          if(!events.some(e=>e.source==='TCP'))throw Error();
+                          if(!events[1].some(e=>e.source==='TCP'))throw Error();
+                          if(!events[1].some(e=>e.raw && e.message.includes('private.test/secret') && e.summary==='timeout')) throw Error();
                           const manage=request=>invoke('manage',{request});
                           const group=(await manage({op:'group',id:null,name:'Local',interval:0})).group;
                           const config=JSON.stringify([{remarks:'A',outbounds:[{protocol:'freedom'}]},{remarks:'B',outbounds:[{protocol:'freedom'}]}]);
@@ -93,12 +110,39 @@ fn startup_hidden() {
                           };
                           document.querySelector('nav [aria-label="Настройки"]').click();
                           await waitFor(()=>document.querySelector('#language')?.value==='ru');
+                          const kill=document.querySelector('[aria-label="Kill Switch"]');
+                          if(kill.getAttribute('aria-checked')!=='false') throw Error();
+                          kill.click();
+                          const log=document.querySelector('#logLevel');
+                          if(log.value!=='warning'||log.options.length!==4) throw Error();
+                          log.value='error';
+                          log.dispatchEvent(new Event('change',{bubbles:true}));
+                          await waitFor(async()=> (await invoke('preferences')).logLevel==='error');
+                          document.querySelectorAll('nav button')[0].click();
+                          await waitFor(()=>document.querySelector('.modes button'));
+                          document.querySelector('.modes button').click();
+                          await waitFor(()=>document.querySelector('.modes button[aria-pressed=true]')===document.querySelector('.modes button'));
+                          if(document.querySelector('.elevationBanner')) throw Error();
+                          document.querySelectorAll('.modes button')[1].click();
+                          document.querySelector('nav [aria-label="Настройки"]').click();
+                          await waitFor(()=>document.querySelector('#language'));
                           const language=document.querySelector('#language');
                           language.value='en';
                           language.dispatchEvent(new Event('change',{bubbles:true}));
                           await waitFor(()=>document.documentElement.lang==='en' && document.querySelector('.routingHeading')?.textContent==='Routing');
                           await waitFor(async()=> (await invoke('preferences')).language==='en');
                           if(!document.querySelector('nav [aria-label="Settings"]'))throw Error();
+                          await waitFor(async()=> (await invoke('tray_view')).name?.endsWith('Sample-9'));
+                          const prefs=await invoke('preferences');
+                          if(!prefs.killSwitch || prefs.selected!==(await invoke('tray_view')).selected)throw Error();
+                          document.querySelectorAll('nav button')[1].click();
+                          await waitFor(()=>document.querySelector('.entry.warn p')?.textContent.includes('private.test/secret'));
+                          const original = URL.createObjectURL;
+                          let report;
+                          URL.createObjectURL = (blob) => {report=blob.text();return original(blob)};
+                          HTMLAnchorElement.prototype.click=()=>{};
+                          document.querySelector('.journal .heading button').click();
+                          if(!(await report).includes('timeout') || (await report).includes('private.test'))throw Error();
                           document.title='Veyl-test-ready';
                         })().catch(()=>{document.title='Veyl-test-failed'});
                     });
@@ -136,7 +180,8 @@ fn startup_hidden() {
     assert!(dir.join("settings.json").is_file());
     let prefs = portable::Settings::load(&dir).unwrap();
     assert_eq!(prefs.language, portable::Language::En);
-    assert!(prefs.tun && !prefs.automatic && prefs.selected == items[7].id);
+    assert!(prefs.tun && !prefs.automatic && prefs.selected == items[9].id);
+    assert!(prefs.kill_switch && prefs.log_level == portable::LogLevel::Error);
     assert_eq!(bypass::load(&dir).unwrap(), ["tiktok", "example.org"]);
     for _ in 0..30 {
         if fs::remove_dir_all(&root).is_ok() {

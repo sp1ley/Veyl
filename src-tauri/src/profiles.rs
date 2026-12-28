@@ -382,6 +382,37 @@ fn profile_dns(config: &mut V, tag: &str) -> bool {
     true
 }
 
+// The Windows DNS client cannot use a physical interface under the guard.
+// Keep provider DNS and routing. For simple profiles use IP-based DoH for
+// Xray's own dials (including domain-based freedom exceptions).
+pub fn protected_dns(config: &mut V) -> Result<()> {
+    let builtin = config["dns"].is_null();
+    if builtin {
+        config["dns"] = json!({"servers":["https+local://1.1.1.1/dns-query"]});
+    }
+    let invalid = "Проверьте правила маршрутизации в профиле";
+    for out in config["outbounds"].as_array_mut().ok_or(invalid)? {
+        // A provider resolver routed through the proxy must not be used
+        // recursively to resolve the proxy itself.
+        if !builtin && out["protocol"] != "freedom" {
+            continue;
+        }
+        if !out.is_object()
+            || (!out["streamSettings"].is_null() && !out["streamSettings"].is_object())
+        {
+            return Err(invalid.into());
+        }
+        let socket = &mut out["streamSettings"]["sockopt"];
+        if !socket.is_null() && !socket.is_object() {
+            return Err(invalid.into());
+        }
+        if socket["domainStrategy"].is_null() {
+            socket["domainStrategy"] = json!("ForceIP");
+        }
+    }
+    Ok(())
+}
+
 pub fn runtime(profile: &Profile, tun: bool, port: u16, tag: &str) -> V {
     let mut config = profile.edited.as_ref().unwrap_or(&profile.config).clone();
     config["log"] = json!({"loglevel":"warning"});
@@ -408,6 +439,30 @@ pub fn runtime(profile: &Profile, tun: bool, port: u16, tag: &str) -> V {
 mod tests {
     use super::*;
     pub const SAMPLE: &str = "vless://9a2c5334-420d-4413-bf69-21b07f611f48@example.org:443?security=tls&type=ws&path=%2Fa#Test%20One";
+    #[test]
+    fn protected_dns_preserves_direct_rules_and_provider_settings() {
+        for tun in [true, false] {
+            let profile = parse(SAMPLE, None, "test".into()).unwrap().0.remove(0);
+            let mut cfg = runtime(&profile, tun, 1080, "veyl-in");
+            crate::bypass::apply(&mut cfg, &["example.org".to_string()]).unwrap();
+            let before = cfg.clone();
+            protected_dns(&mut cfg).unwrap();
+            assert_eq!(cfg["routing"], before["routing"]);
+            assert_eq!(cfg["outbounds"][1]["protocol"], "freedom");
+            assert_eq!(
+                cfg["outbounds"][1]["streamSettings"]["sockopt"]["domainStrategy"],
+                "ForceIP"
+            );
+            assert_eq!(cfg["dns"]["servers"][0], "https+local://1.1.1.1/dns-query");
+            let mut custom = before.clone();
+            let dns = json!({"servers":["https://9.9.9.9/dns-query"]});
+            custom["dns"] = dns.clone();
+            protected_dns(&mut custom).unwrap();
+            assert_eq!(custom["dns"], dns);
+            assert_eq!(custom["outbounds"][0], before["outbounds"][0]);
+        }
+    }
+
     #[test]
     fn tun_dns_is_scoped_to_the_adapter() {
         let (p,_)=parse(r#"{"dns":{"servers":["https://8.8.8.8/dns-query","https://8.8.4.4/dns-query"],"queryStrategy":"UseIP"},"routing":{"domainStrategy":"IPIfNonMatch","rules":[{"network":"tcp,udp","balancerTag":"auto"}],"balancers":[{"tag":"auto","selector":["node"]}]},"outbounds":[{"tag":"node1","protocol":"vless"},{"tag":"veyl-dns","protocol":"blackhole"}]}"#,None,"a".into()).unwrap();

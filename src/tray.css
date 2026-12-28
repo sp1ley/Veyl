@@ -1,0 +1,47 @@
+.trayMenu {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 7px;
+  background: #1c1c1c;
+  border: 1px solid #414141;
+  border-radius: 12px;
+  color: #e7e7e7;
+  --state: #a3a3ab;
+}
+.trayMenu[data-phase='live'] { --state: #39ef92 }
+.trayMenu[data-phase='error'] { --state: #ffabb7 }
+.trayMenu[data-phase='busy'] { --state: #ffbc5f }
+.trayMenu button, .trayTitle {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: flex-start;
+  border-radius: 7px;
+  padding: 0 9px;
+  width: 100%;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.trayTitle { min-height: 29px }
+.trayMenu button:hover:enabled { background: #ffffff10 }
+.trayMenu svg { width: 16px; height: 16px }
+.trayTitle svg, .trayMenu p, .trayServers button[aria-pressed='true'] svg { color: var(--state) }
+.trayMenu small, .trayMenu span, .trayMenu p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trayMenu small { margin-left: auto; color: #bcbcbc }
+.trayMenu p { margin: 4px 9px 0; min-height: 20px; font-size: 13px }
+.trayMenu hr { margin: auto 9px; border: 0; border-top: 1px solid #ffffff24 }
+.trayMenu input {
+  background: #141414;
+  border: 1px solid var(--line);
+  padding: 7px 10px;
+  margin: 5px 7px;
+  border-radius: 7px;
+}
+.trayServers { overflow: auto; padding: 3px 0; scrollbar-width: thin }
+.trayServers button[aria-pressed='false'] svg { visibility: hidden }
+.trayServers button[aria-pressed='true'] { background: #ffffff0b }

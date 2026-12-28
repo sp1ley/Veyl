@@ -47,7 +47,14 @@ export type Session = {
   dns?: 'checking' | 'ready' | 'timeout' | 'adapter' | 'rejected' | null
 }
 export type Locale = 'ru' | 'en'
-export type Preferences = { selected: string; tun: boolean; automatic: boolean; language: 'system' | Locale }
+export type Preferences = {
+  selected: string
+  tun: boolean
+  automatic: boolean
+  language: 'system' | Locale
+  killSwitch: boolean
+  logLevel: 'debug' | 'info' | 'warning' | 'error'
+}
 export type Dialog =
   | { type: 'import'; group?: Group }
   | { type: 'server'; p: Profile; copy?: boolean }

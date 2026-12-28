@@ -534,7 +534,7 @@ nav button[aria-current] svg {
 .routingHeading {
   margin: 26px 0 14px;
 }
-#language {
+.row select {
   max-width: 55%;
   padding: 8px 10px;
   background: #ffffff0d;
@@ -542,7 +542,7 @@ nav button[aria-current] svg {
   border-radius: 9px;
   cursor: pointer;
 }
-#language:focus-visible {
+.row select:focus-visible {
   outline: 2px solid var(--accent);
 }
 .bypass .info {
@@ -1257,6 +1257,8 @@ textarea {
 .entry strong {
   font-size: 13px;
 }
+.entry > div { min-width: 0 }
+.entry p, .logLine { white-space: pre-wrap }
 .entry p {
   margin-top: 3px;
   color: #c5c6cf;

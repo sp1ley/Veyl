@@ -83,13 +83,25 @@ impl Language {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LogLevel {
+    Debug,
+    Info,
+    #[default]
+    Warning,
+    Error,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub language: Language,
     pub selected: String,
     pub tun: bool,
     pub automatic: bool,
+    pub kill_switch: bool,
+    pub log_level: LogLevel,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -98,6 +110,8 @@ impl Default for Settings {
             selected: String::new(),
             tun: false,
             automatic: true,
+            kill_switch: false,
+            log_level: LogLevel::Warning,
         }
     }
 }
@@ -127,6 +141,8 @@ mod tests {
     fn language_follows_windows_until_overridden() {
         let old: Settings =
             serde_json::from_str(r#"{"selected":"a","tun":true,"automatic":false}"#).unwrap();
+        assert!(!old.kill_switch);
+        assert_eq!(old.log_level, LogLevel::Warning);
         assert_eq!(old.language, Language::System);
         for system in [Language::En, Language::Ru] {
             assert_eq!(old.language.resolve(system), system);
@@ -153,6 +169,7 @@ mod tests {
             selected: profiles[0].id.clone(),
             tun: true,
             automatic: false,
+            ..Default::default()
         };
         settings.save(&dir)?;
         let client = Client::new(dir.clone())?;

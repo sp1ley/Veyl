@@ -1,6 +1,6 @@
 {
   "identifier": "main",
-  "windows": ["main"],
+  "windows": ["main", "tray"],
   "permissions": [
     "core:default",
     "core:window:allow-close",

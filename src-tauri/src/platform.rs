@@ -173,11 +173,16 @@ struct Backup {
     local: String,
 }
 
+#[cfg(test)]
+pub static TEST_PROXY: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| format!(r"Software\Veyl-Test-{}", uuid::Uuid::new_v4()));
+
 fn internet() -> io::Result<RegKey> {
-    RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(
-        r"Software\Microsoft\Windows\CurrentVersion\Internet Settings",
-        KEY_READ | KEY_WRITE,
-    )
+    #[cfg(not(test))]
+    let path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    #[cfg(test)]
+    let path = TEST_PROXY.as_str();
+    RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(path, KEY_READ | KEY_WRITE)
 }
 fn optional<T: winreg::types::FromRegValue>(key: &RegKey, name: &str) -> io::Result<Option<T>> {
     match key.get_value(name) {
@@ -187,6 +192,9 @@ fn optional<T: winreg::types::FromRegValue>(key: &RegKey, name: &str) -> io::Res
     }
 }
 fn notify() -> Result<()> {
+    if cfg!(test) {
+        return Ok(());
+    }
     unsafe {
         for option in [INTERNET_OPTION_SETTINGS_CHANGED, INTERNET_OPTION_REFRESH] {
             InternetSetOptionW(None, option, None, 0)
@@ -196,6 +204,20 @@ fn notify() -> Result<()> {
     Ok(())
 }
 const ACCESS: &str = "Нет доступа к параметрам прокси Windows";
+pub fn check_proxy(port: u16) -> Result<()> {
+    let key = internet().map_err(|_| ACCESS)?;
+    if optional::<u32>(&key, "ProxyEnable").map_err(|_| ACCESS)? != Some(1)
+        || optional::<String>(&key, "ProxyServer").map_err(|_| ACCESS)?
+            != Some(format!("127.0.0.1:{port}"))
+        || optional::<String>(&key, "AutoConfigURL")
+            .map_err(|_| ACCESS)?
+            .is_some_and(|url| !url.is_empty())
+    {
+        return Err("Параметры прокси изменены вне Veyl. Отключитесь и подключитесь снова.".into());
+    }
+    Ok(())
+}
+
 pub fn enable(dir: &Path, port: u16) -> Result<()> {
     restore(dir)?;
     let key = internet().map_err(|_| ACCESS)?;

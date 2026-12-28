@@ -156,6 +156,9 @@ fn direct_site_has_priority() {
         origin.set_nonblocking(true).unwrap();
         let mut config = profiles::runtime(&profile, tun, 1080, "veyl-in");
         crate::bypass::apply(&mut config, &["veyl.test".into(), "tiktok".into()]).unwrap();
+        if tun {
+            profiles::protected_dns(&mut config).unwrap();
+        }
         super::test(dir, &config).unwrap();
         let (_process, port) = start(dir, config, LOCAL, origin.local_addr().unwrap().port());
         let request = |host: &str| {

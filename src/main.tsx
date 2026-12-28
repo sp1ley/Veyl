@@ -1,4 +1,7 @@
 import { LanguageContext, translations } from './i18n'
+import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { Tray, useTray } from './Tray'
 import { TitleBar } from './TitleBar'
 import { Bypass } from './Bypass'
 import appIcon from '../src-tauri/icons/64x64.png'
@@ -18,6 +21,7 @@ import {
   CloudDownload,
   Database,
   Languages,
+  ScrollText,
   LoaderCircle,
   Monitor,
   Network,
@@ -49,12 +53,15 @@ const empty: Snapshot = { profiles: [], groups: [], admin: false, installed: nul
 function App() {
   const [tab, go] = useState(0)
   const [{ profiles, groups: rawGroups, installed, admin }, setSnapshot] = useState<Snapshot>(empty)
-  const [{ selected, tun, automatic, language }, setPrefs] = useState<Preferences>({
+  const [prefs, setPrefs] = useState<Preferences>({
+    killSwitch: false,
+    logLevel: 'warning',
     selected: '',
     tun: false,
     automatic: false,
     language: 'system',
   })
+  const { selected, tun, automatic, language, killSwitch, logLevel } = prefs
   const [system, setSystem] = useState<Locale>(navigator.language.startsWith('ru') ? 'ru' : 'en')
   const locale = language === 'system' ? system : language
   const { t, message } = translations[locale]
@@ -80,7 +87,10 @@ function App() {
   const [collapsed, collapse] = useState(false)
   const trying = useRef(false)
   const modal = useRef<HTMLDialogElement>(null)
-  const previous = useRef(false)
+  const [blocked, block] = useState(false)
+  const [heldProxy, holdProxy] = useState(false)
+  const incident = useRef(0)
+  const pollVersion = useRef(0)
   const toast = (msg: string, error = false) => notify({ msg, error })
   const modes = [
     [t('Системный прокси'), Monitor],
@@ -91,7 +101,7 @@ function App() {
   const { ping, recheck, testing, latencies } = useLatency(current, loaded, (msg) => toast(msg, true))
   const checkingCurrent = !!current && latencies[current.id] === 'loading'
   const needsAdmin = loaded && !admin && (tun || pendingTun)
-  const locked = !!session || !!busy
+  const locked = !!session || !!busy || blocked
   const active = !!session
   const dns = session?.dns
   const dnsIssue = dns === 'timeout' || dns === 'adapter' || dns === 'rejected'
@@ -109,11 +119,14 @@ function App() {
     return s
   }
   const poll = async () => {
-    const live = await invoke<Session | null>('status')
-    if (previous.current && !live) toast(t('Процесс Xray завершился'), true)
-    previous.current = !!live
-    setSession(live)
-    if (live) mode(live.tun)
+    const n = ++pollVersion.current
+    const result = await invoke<{session: Session | null; blocked: boolean; heldProxy: boolean; incident: number}>('status')
+    if (n !== pollVersion.current) return
+    if (incident.current !== result.incident) toast('Потеряно соединение с Xray или адаптером TUN', true)
+    incident.current = result.incident
+    setSession(result.session)
+    block(result.blocked)
+    holdProxy(result.heldProxy)
   }
   const check = async () => {
     if (!isTauri()) return
@@ -145,15 +158,19 @@ function App() {
     refresh().catch((e) => toast(String(e), true))
     const update = () => poll().catch(() => toast(t('Нет связи с приложением'), true))
     update()
+    const off = listen('connection-lost', update)
     const timer = setInterval(update, 1000)
-    return () => clearInterval(timer)
+    return () => {
+      clearInterval(timer)
+      void off.then((stop) => stop())
+    }
   }, [])
   useEffect(() => {
     if (!loaded) return
-    invoke('save_preferences', { settings: { selected, tun, automatic, language } }).catch((e) =>
+    invoke('save_preferences', { settings: prefs }).catch((e) =>
       toast(String(e), true),
     )
-  }, [loaded, selected, tun, automatic, language])
+  }, [loaded, prefs])
   useEffect(() => {
     if (!automatic) return
     void check()
@@ -227,7 +244,7 @@ function App() {
     )
   const attempts = useRef(new Map<string, number>())
   useEffect(() => {
-    if (!loaded || session || busy || dialog || !isTauri()) return
+    if (!loaded || blocked || session || busy || dialog || !isTauri()) return
     const trigger = () => {
       const now = Date.now() / 1000
       const g = groups.find(
@@ -248,7 +265,7 @@ function App() {
       clearTimeout(first)
       clearInterval(timer)
     }
-  }, [loaded, session, busy, dialog, groups])
+  }, [loaded, blocked, session, busy, dialog, groups])
   const install = async (geo: boolean) =>
     task(geo ? t('Обновляем Geo') : t('Устанавливаем Xray'), async () => {
       await invoke('install', { geo })
@@ -259,7 +276,7 @@ function App() {
   const restart = () =>
     task(t('Ожидаем разрешения Windows'), async () => {
       await invoke('save_preferences', {
-        settings: { selected: current?.id || selected, tun, automatic, language },
+        settings: { ...prefs, selected: current?.id || selected },
       })
       await invoke('restart_for_tun')
     })
@@ -268,11 +285,13 @@ function App() {
       await invoke('update_app', { version: appUpdate })
     })
   const power = () => {
-    if (active)
+    if (active || blocked)
       return task(t('Отключение'), async () => {
-        previous.current = false
-        await invoke('disconnect')
-        await poll()
+        try {
+          await invoke('disconnect')
+        } finally {
+          await poll()
+        }
       })
     if (!current) {
       if (!groups.length && !collapsed)
@@ -281,11 +300,8 @@ function App() {
       return
     }
     if (!installed) return open({ type: 'core' })
-    if (tun && !admin) return restart()
-    return task(connecting, async () => {
-      await invoke('connect', { id: current.id, tun })
-      await poll()
-    })
+    if (needsAdmin) return restart()
+    return start(current, tun)
   }
   const select = (p: Profile) => {
     if (busy) return
@@ -306,28 +322,46 @@ function App() {
       askTun(true)
       return
     }
-    return task(t('Переподключение'), async () => {
-      previous.current = false
-      await invoke('disconnect')
+    return start(dialog.p, dialog.tun)
+  }
+  const start = (profile: Profile, nextTun: boolean) =>
+    task(active || blocked ? t('Переподключение') : connecting, async () => {
       try {
-        await invoke('connect', { id: dialog.p.id, tun: dialog.tun })
-        choose(dialog.p.id)
-        mode(dialog.tun)
+        await invoke('connect', { id: profile.id, tun: nextTun, replace: session?.id, settings: prefs })
+        choose(profile.id)
+        mode(nextTun)
+        open(null)
       } catch (e) {
-        if (session)
-          try {
-            await invoke('connect', { id: session.id, tun: session.tun })
-          } catch {
-            throw t('Не удалось переключиться или восстановить прежнее подключение.')
-          }
-        throw t('Переключение не удалось. Прежнее подключение восстановлено. ') + message(String(e))
+        if (!dialog && document.hidden) void invoke('tray_action', { action: 'open' })
+        throw e
       } finally {
         await poll()
       }
-      open(null)
     })
-  }
-  const display = active
+  const changing = [connecting, t('Отключение'), t('Переподключение')].includes(busy)
+  const statusText = changing ? busy + '…' : blocked ? (heldProxy ? t('Прокси недоступен') : t('Трафик заблокирован'))
+    : dns === 'checking' ? t('Проверяем DNS…')
+    : dnsIssue ? (dns === 'adapter' ? t('Ошибка адаптера') : dns === 'rejected' ? t('Ошибка DNS') : t('DNS не отвечает'))
+    : active ? t('Подключено') : t('Отключено')
+  const servers = useMemo(() => profiles.map(({id, name}) => ({id, name})), [profiles])
+  useTray({
+    locale, active, heldProxy, blocked: blocked && !changing, servers,
+    status: statusText, mode: modes[Number(tun)][0],
+    phase: changing || dns === 'checking' ? 'busy' : blocked || dnsIssue ? 'error' : active ? 'live' : 'off',
+    name: current?.name ?? '', selected: current?.id, disabled: !!busy || !!dialog || !loaded,
+  }, (action, id) => {
+    if (trying.current || dialog || !loaded) return
+    if (action === 'choose') {
+      const target = profiles.find((p) => p.id === id)
+      if (target && target.id !== current?.id) active ? start(target, tun) : choose(target.id)
+    } else if (action === 'reconnect' && current && (active || blocked)) void start(current, tun)
+    else if (action === 'disconnect' && (active || blocked)) void power()
+    else if (action === 'connect' && !active && !blocked) {
+      if (!installed || needsAdmin) void invoke('tray_action', { action: 'open' })
+      void power()
+    }
+  })
+  const display = blocked ? (heldProxy ? t('Отключить прокси') : t('Снять блокировку')) : active
     ? t('Отключиться')
     : !current
       ? t('Добавить серверы')
@@ -338,7 +372,7 @@ function App() {
           : t('Подключиться')
   return (
     <LanguageContext.Provider value={translations[locale]}>
-      <div className={'app' + (dnsIssue ? ' degraded' : active && dns !== 'checking' ? ' live' : '')}>
+      <div className={'app' + (blocked || dnsIssue ? ' degraded' : active && dns !== 'checking' ? ' live' : '')}>
         <TitleBar
           tab={tab}
           go={go}
@@ -361,7 +395,7 @@ function App() {
                   {modes.map(([name, Icon], i) => (
                     <button
                       key={name}
-                      disabled={!!busy}
+                      disabled={!!busy || blocked}
                       aria-pressed={tun === !!i}
                       onClick={() => {
                         askTun(!!i && !admin && active)
@@ -410,34 +444,28 @@ function App() {
                       whileTap={{ scale: 0.96 }}
                     >
                       <span className="lens" />
-                      {busy && [connecting, t('Отключение'), t('Переподключение')].includes(busy) ? (
+                      {changing ? (
                         <LoaderCircle className="spin" />
                       ) : (
                         <Power strokeWidth={1.85} />
                       )}
                     </motion.button>
                     <h1 aria-live="polite">
-                      {busy && !dialog
-                        ? busy + '…'
-                        : dns === 'checking'
-                          ? t('Проверяем DNS…')
-                          : dnsIssue
-                            ? dns === 'adapter'
-                              ? t('Ошибка адаптера')
-                              : dns === 'rejected'
-                                ? t('Ошибка DNS')
-                                : t('DNS не отвечает')
-                            : active
-                              ? t('Подключено')
-                              : t('Отключено')}
+                      {busy && !dialog ? busy + '…' : statusText}
                     </h1>
                     <p>
-                      {dnsIssue ? (
+                      {blocked && !changing ? (
+                        <>
+                          {heldProxy ? t('Питание отключит прокси') : t('Питание снимет блокировку')} ·{' '}
+                          <button className="dnsWarning" disabled={!!busy || !current}
+                            onClick={() => current && start(current, tun)}>{t('Переподключиться')}</button>
+                        </>
+                      ) : dnsIssue ? (
                         <button className="dnsWarning" onClick={() => go(3)}>
                           {t('TUN включён · Открыть журнал')}
                           <ChevronRight size={14} />
                         </button>
-                      ) : tun && !admin ? (
+                      ) : needsAdmin ? (
                         t('Требуется перезапуск Veyl')
                       ) : session ? (
                         elapsed(session.seconds)
@@ -654,9 +682,38 @@ function App() {
                           <span />
                         </button>
                       </div>
+                      <label className="row" htmlFor="logLevel">
+                        <ScrollText />
+                        <div className="info">
+                          <strong>{t('Уровень журнала Xray')}</strong>
+                          <small>{t('Изменения вступят в силу при переподключении')}</small>
+                        </div>
+                        <select id="logLevel" disabled={!loaded || !!busy} value={logLevel}
+                          onChange={(e) => {
+                            const level = e.currentTarget.value as Preferences['logLevel']
+                            setPrefs((p) => ({...p, logLevel: level}))
+                          }}>
+                          {['Debug', 'Info', 'Warning', 'Error'].map(level =>
+                            <option key={level} value={level.toLowerCase()}>{level}</option>)}
+                        </select>
+                      </label>
                     </div>
                     <h2 className="routingHeading">{t('Маршрутизация')}</h2>
                     <div className="box">
+                      <div className="row">
+                        <ShieldCheck />
+                        <div className="info">
+                          <strong>Kill Switch</strong>
+                          <small>{tun
+                            ? t('TUN блокирует трафик вне Xray при обрыве связи. Нужны права администратора.')
+                            : t('При сбое оставить прокси включённым. Защищает только приложения, использующие прокси Windows.')}
+                            {locked && ' · ' + t('Для изменения отключитесь')}</small>
+                        </div>
+                        <button role="switch" aria-label="Kill Switch" aria-checked={killSwitch}
+                          disabled={locked || !loaded} onClick={() => setPrefs((p) => ({...p, killSwitch: !p.killSwitch}))}>
+                          <span />
+                        </button>
+                      </div>
                       <Bypass active={active} busy={!!busy} />
                     </div>
                   </>
@@ -697,6 +754,6 @@ function App() {
 }
 createRoot(document.getElementById('root')!).render(
   <MotionConfig reducedMotion="user">
-    <App />
+    {isTauri() && getCurrentWindow().label === 'tray' ? <Tray /> : <App />}
   </MotionConfig>,
 )

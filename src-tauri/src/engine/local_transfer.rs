@@ -115,11 +115,20 @@ fn vless_http() {
     let (entries, _) = profiles::parse(&uri, None, "local".into()).unwrap();
     for run in 1..=5 {
         let start = Instant::now();
-        let session = Session::launch(dir, &entries[0], false, &[]).unwrap();
+        let settings = crate::portable::Settings {
+            log_level: {
+                use crate::portable::LogLevel::*;
+                [Warning, Debug, Info, Warning, Error][run - 1]
+            },
+            kill_switch: run > 1,
+            ..Default::default()
+        };
+        let session = Session::launch(dir, &entries[0], false, &[], &settings, None).unwrap();
         let startup = start.elapsed();
+        crate::journal::clear_events(true);
         let (first, elapsed) = transfer(session.port, origin.try_clone().unwrap());
         let limit = Instant::now() + Duration::from_secs(2);
-        while !serde_json::to_string(&crate::journal::read_events(true))
+        while !serde_json::to_string(&crate::journal::read_events(true, None))
             .unwrap()
             .contains(&format!("127.0.0.1:{http_port}"))
         {

@@ -1,10 +1,10 @@
 import { useI18n } from './i18n'
-import { useEffect, useRef, useState } from 'react'
-import { Check, CircleAlert, CircleCheck, Info, TriangleAlert, Trash2, Copy } from 'lucide-react'
+import { memo, useEffect, useRef, useState } from 'react'
+import { Check, CircleAlert, CircleCheck, Info, TriangleAlert, Trash2, Copy, Bug, Download } from 'lucide-react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
-const icons = { info: Info, ok: CircleCheck, warn: TriangleAlert, error: CircleAlert }
-type Entry = { time: number; source: string; level: keyof typeof icons; message: string; count: number }
+const icons = { debug: Bug, info: Info, ok: CircleCheck, warn: TriangleAlert, error: CircleAlert }
+type Entry = { raw: boolean; summary: string; time: number; source: string; level: keyof typeof icons; message: string; count: number }
 
 function Switch({ label, on, toggle }: { label: string; on: boolean; toggle: () => void }) {
   return (
@@ -16,9 +16,9 @@ function Switch({ label, on, toggle }: { label: string; on: boolean; toggle: () 
     </label>
   )
 }
-export function Journal() {
+export const Journal = memo(function Journal() {
   const { t, locale, message } = useI18n()
-  const levels = { info: t('Информация'), ok: t('Успешно'), warn: t('Предупреждение'), error: t('Ошибка') }
+  const levels = { debug: 'Debug', info: t('Информация'), ok: t('Успешно'), warn: t('Предупреждение'), error: t('Ошибка') }
   const stamp = (time: number) => new Date(time).toLocaleTimeString(locale, { hour12: false })
   const [entries, show] = useState<Entry[]>([])
   const [filter, pick] = useState(0)
@@ -32,18 +32,21 @@ export function Journal() {
   const traffic = filter === 1
   useEffect(() => {
     if (!isTauri()) return
+    let revision: number | undefined
+    let reading = false
     const read = async () => {
+      if (reading) return
+      reading = true
       const v = ++version.current
       try {
-        const rows = await invoke<Entry[]>('read_events', { traffic })
-        if (v === version.current)
-          show(
-            traffic
-              ? rows
-              : rows.map((e) => ({ ...e, source: message(e.source), message: message(e.message) })),
-          )
+        const result = await invoke<[number, Entry[]] | null>('read_events', { traffic, revision })
+        if (v !== version.current || !result) return
+        revision = result[0]
+        show(result[1])
       } catch {
         fail(t('Не удалось прочитать журнал'))
+      } finally {
+        reading = false
       }
     }
     void read()
@@ -54,11 +57,11 @@ export function Journal() {
     }
   }, [auto, traffic, message])
   const needle = query.toLowerCase().trim()
-  const visible = entries.filter(
+  const visible = entries.map((entry) => ({...entry, text: entry.raw ? entry.message : message(entry.message), label: message(entry.source)})).filter(
     (e) =>
       (filter !== 2 || e.level === 'warn' || e.level === 'error') &&
       (!needle ||
-        [e.source, e.message, levels[e.level], stamp(e.time)].join(' ').toLowerCase().includes(needle)),
+        [e.label, e.text, levels[e.level], stamp(e.time)].join(' ').toLowerCase().includes(needle)),
   )
   const last = visible.at(-1)
   useEffect(() => {
@@ -81,8 +84,8 @@ export function Journal() {
         visible
           .map((e) =>
             traffic
-              ? clock(e) + ' ' + e.message
-              : [clock(e), levels[e.level], e.source, e.message, e.count > 1 ? '×' + e.count : '']
+              ? e.text + (e.count > 1 ? ' ×' + e.count : '')
+              : [clock(e), levels[e.level], e.label, e.text, e.count > 1 ? '×' + e.count : '']
                   .join(' ')
                   .trim(),
           )
@@ -95,10 +98,24 @@ export function Journal() {
       fail(t('Выделите нужные строки и нажмите Ctrl+C'))
     }
   }
+  const exportSafe = () => {
+    // All strings except the timestamps and counts are fixed backend labels.
+    const rows = visible.map((e) =>
+      [new Date(e.time).toISOString(), e.level, e.source, e.summary, '×' + e.count].join(' '),
+    )
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([rows.join('\r\n')], {type: 'text/plain;charset=utf-8'}))
+    link.download = 'Veyl-' + Date.now() + '.txt'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+  }
   return (
     <div className="journal">
       <div className="heading">
         <h1>{t('Журнал')}</h1>
+        <button className="icon" title={t('Экспорт без личных данных')} disabled={!visible.length} onClick={exportSafe}>
+          <Download />
+        </button>
         <button
           className="icon"
           title={t('Скопировать видимые записи')}
@@ -151,15 +168,15 @@ export function Journal() {
           const Icon = icons[e.level]
           return traffic ? (
             <div className="logLine" key={e.time + '-' + i}>
-              <time>{clock(e)}</time> {e.message}
+              {e.text}{e.count > 1 && <small> ×{e.count}</small>}
             </div>
           ) : (
             <div className={'entry ' + e.level} key={e.time + '-' + i}>
               <Icon size={17} aria-label={levels[e.level]} />
               <div>
-                <strong>{e.source}</strong>
+                <strong>{e.label}</strong>
                 {e.count > 1 && <small> ×{e.count}</small>}
-                <p>{e.message}</p>
+                <p>{e.text}</p>
               </div>
               <time>{clock(e)}</time>
             </div>
@@ -178,11 +195,8 @@ export function Journal() {
         )}
       </div>
       <p className="note">
-        {error ||
-          (traffic
-            ? t('До 300 записей в памяти. При копировании видны адреса сайтов.')
-            : t('Последние 300 событий. Журнал очищается при выходе.'))}
+        {error || t('До 300 строк. Копия может содержать секреты. Для отправки используйте безопасный экспорт.')}
       </p>
     </div>
   )
-}
+})

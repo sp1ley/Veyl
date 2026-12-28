@@ -42,7 +42,7 @@ try {
         }
     } finally { $archive.Dispose() }
     [void](New-Item -ItemType Directory -Path (Join-Path $data 'webview'))
-    [IO.File]::WriteAllText((Join-Path $data 'settings.json'), '{"selected":"","tun":false,"automatic":true,"language":"system"}')
+    [IO.File]::WriteAllText((Join-Path $data 'settings.json'), '{"selected":"","tun":false,"automatic":true,"language":"system","killSwitch":false,"logLevel":"warning"}')
     [IO.File]::WriteAllBytes((Join-Path $data 'profiles.bin'), [byte[]]@())
     Copy-Item -LiteralPath $binary.FullName -Destination (Join-Path $stage 'Veyl.exe')
     Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt')

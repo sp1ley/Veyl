@@ -479,7 +479,7 @@ pub async fn manage(state: State<'_, Client>, request: Action) -> Result<Value> 
 async fn apply_request(state: &Client, request: Action) -> Result<Value> {
     let _guard = state.operation.lock().await;
     let mut lib = state.library()?;
-    let live = state.lock().as_ref().map(|s| s.id.clone());
+    let live = state.lock().session.as_ref().map(|s| s.id.clone());
     if let Some(active) = live {
         let group = &lib.find(&active)?.group;
         let affects = match &request {
