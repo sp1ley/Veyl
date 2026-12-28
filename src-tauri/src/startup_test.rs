@@ -1,0 +1,117 @@
+//! Smoke test the actual embedded UI without displaying or focusing a desktop window.
+use super::*;
+use std::time::Instant;
+use uuid::Uuid;
+
+#[test]
+#[ignore = "npm run build, then cargo test --release --features tauri/custom-protocol startup_hidden -- --ignored --nocapture"]
+fn startup_hidden() {
+    assert!(
+        !tauri::is_dev(),
+        "Run with --features tauri/custom-protocol"
+    );
+    let root = std::env::temp_dir().join(format!("ponyx-ui-{}", Uuid::new_v4()));
+    let dir = portable::data_dir(&root.join("PonyX.exe")).unwrap();
+    let mut client = Client::new(dir.clone()).unwrap();
+    // Simulate the handoff after UAC without requesting elevation in a test.
+    client.restarted_for_tun = true;
+    let text = (0..1000)
+        .map(|i| {
+            format!(
+                "vless://{}@127.0.0.1:443?security=tls#🇩🇪%20Sample-{i}",
+                Uuid::new_v4()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let parse_start = Instant::now();
+    let items = profiles::parse(&text, None, "local".into()).unwrap().0;
+    println!("parse 1000 VLESS = {:.1?}", parse_start.elapsed());
+    assert_eq!(items.len(), 1000);
+    client.write_legacy_fixture(&items).unwrap();
+    portable::Settings {
+        automatic: false,
+        tun: false,
+        selected: items[7].id.clone(),
+    }
+    .save(&dir)
+    .unwrap();
+    let context = tauri::generate_context!();
+    assert!(context.config().app.windows.iter().all(|w| !w.create));
+    let data = dir.clone();
+    let start = Instant::now();
+    let (ready, result) = std::sync::mpsc::channel();
+    let app=tauri::Builder::default().any_thread()
+        .manage(client)
+        .invoke_handler(tauri::generate_handler![snapshot,status,preferences,save_preferences,manage,configuration,latency,read_events,clear_events])
+        .setup(move|app|{
+            // An isolated browser profile. Only fixture data is used.
+            let view=portable::window(app,&data)?
+                .visible(false).focused(false).skip_taskbar(true)
+                .initialization_script(r#"
+                    const readyObserver = new MutationObserver(() => {
+                        const name = document.querySelector('.select strong');
+                        if (name?.textContent !== 'Sample-7' || !document.querySelector('.power') ||
+                            !document.querySelector('.modes button:last-child[aria-pressed=true]')) return;
+                        readyObserver.disconnect();
+                        (async()=>{
+                          const invoke=window.__TAURI_INTERNALS__.invoke;
+                          if(!document.querySelector('.winButtons')||!document.querySelector('.titleBar')) throw Error();
+                          const flag=document.querySelector('.select img.flag');
+                          if(!flag)throw Error();
+                          await flag.decode();
+                          if(!flag.naturalWidth)throw Error();
+                          for(let i=0;i<60&&!document.querySelector('.delayButton .unreachable');i++)
+                            await new Promise(resolve=>setTimeout(resolve,50));
+                          if(!document.querySelector('.delayButton .unreachable'))throw Error();
+                          const events=await invoke('read_events',{traffic:false});
+                          if(!events.some(e=>e.source==='TCP'))throw Error();
+                          const manage=request=>invoke('manage',{request});
+                          const group=(await manage({op:'group',id:null,name:'Local',interval:0})).group;
+                          const config=JSON.stringify([{remarks:'A',outbounds:[{protocol:'freedom'}]},{remarks:'B',outbounds:[{protocol:'freedom'}]}]);
+                          const r=await manage({op:'import',group,input:config,name:''});
+                          if(r.count!==2)throw Error();
+                          const input=await invoke('configuration',{id:r.id});
+                          await manage({op:'edit',id:r.id,name:'Edited',input,target:group,copy:false});
+                          await manage({op:'favorite',id:r.id});
+                          const saved=await invoke('snapshot');
+                          if(saved.profiles.length!==1002||!saved.profiles.some(p=>p.group==='local'&&p.name.endsWith('Sample-7')))throw Error();
+                          if(!saved.profiles.some(p=>p.group===group&&p.favorite&&p.name==='Edited'))throw Error();
+                          await manage({op:'remove',id:group,group:true});
+                          document.title='PonyX-test-ready';
+                        })().catch(()=>{document.title='PonyX-test-failed'});
+                    });
+                    readyObserver.observe(document, {subtree:true, childList:true, characterData:true});
+                "#)
+                .on_document_title_changed(move|_,title|{
+                    if title=="PonyX-test-failed" {let _=ready.send(std::time::Duration::ZERO);}
+                    if title=="PonyX-test-ready" {
+                        let _ = ready.send(start.elapsed());
+                    }
+                })
+                .build()?;
+            assert!(!view.is_visible()?);
+            std::thread::spawn(move || {
+                if let Ok(elapsed) = result.recv_timeout(Duration::from_secs(15)) {
+                    if elapsed.is_zero(){view.app_handle().exit(3);return}
+                    println!("Hidden WebView2, profile snapshot and group operations = {elapsed:.1?}");
+                    view.destroy().unwrap();
+                } else {
+                    view.app_handle().exit(2);
+                }
+            });
+            Ok(())
+        })
+        .build(context).unwrap();
+    let exit = app.run_return(|_, _| {});
+    assert!(dir.join("webview/EBWebView").is_dir());
+    assert!(dir.join("profiles.bin").is_file());
+    assert!(dir.join("settings.json").is_file());
+    for _ in 0..30 {
+        if fs::remove_dir_all(&root).is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(exit, 0, "The initial profile did not reach the UI");
+}
