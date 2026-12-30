@@ -49,6 +49,13 @@ import {
 } from './model'
 
 const empty: Snapshot = { profiles: [], groups: [], admin: false, installed: null }
+const checkInterval = 6 * 60 * 60 * 1000
+type UpdateCheck = {
+  checkedAt: number
+  appUpdate: string | null
+  appError: string | null
+  versions: Versions
+}
 
 function App() {
   const [tab, go] = useState(0)
@@ -78,7 +85,8 @@ function App() {
   const [appUpdate, setAppUpdate] = useState<string | null>()
   const [appError, setAppError] = useState('')
   const [checking, setChecking] = useState(false)
-  const [checkedAt, checkInfo] = useState<Date | null>()
+  const [checkedAt, checkInfo] = useState<Date>()
+  const checkRunning = useRef(false)
   const [dialog, open] = useState<Dialog | null>(null)
   const [busy, working] = useState('')
   const [notice, notify] = useState<{ msg: string; error: boolean }>()
@@ -108,7 +116,7 @@ function App() {
   const outdated =
     latest &&
     installed &&
-    (latest.core !== installed.core ||
+    ((latest.core && latest.core !== installed.core) ||
       (!!installed.ip &&
         ((latest.ip && latest.ip !== installed.ip) || (latest.site && latest.site !== installed.site))))
   const choose = (id: string) => setPrefs((p) => ({ ...p, selected: id }))
@@ -128,21 +136,24 @@ function App() {
     block(result.blocked)
     holdProxy(result.heldProxy)
   }
-  const check = async () => {
-    if (!isTauri()) return
+  const check = async (force: boolean) => {
+    if (!isTauri() || checkRunning.current) return
+    checkRunning.current = true
     setChecking(true)
     setAppError('')
-    const appCheck = invoke<string | null>('check_app')
-      .then(setAppUpdate)
-      .catch((e) => setAppError(String(e)))
     try {
-      const data = await invoke<Versions>('check')
-      setLatest(data)
+      const data = await invoke<UpdateCheck>('check', { force })
+      setAppUpdate(data.appUpdate)
+      setAppError(data.appError ?? '')
+      setLatest(data.versions)
+      checkInfo(new Date(data.checkedAt * 1000))
+    } catch (e) {
+      setAppUpdate(undefined)
+      setAppError(String(e))
+      setLatest(undefined)
       checkInfo(new Date())
-    } catch {
-      checkInfo(null)
     } finally {
-      await appCheck
+      checkRunning.current = false
       setChecking(false)
     }
   }
@@ -172,11 +183,12 @@ function App() {
     )
   }, [loaded, prefs])
   useEffect(() => {
-    if (!automatic) return
-    void check()
-    const timer = setInterval(check, 6 * 3600 * 1000)
-    return () => clearInterval(timer)
-  }, [automatic])
+    if (!automatic || checking) return
+    // A restart must not extend the lifetime of a previous check.
+    const delay = checkedAt ? Math.max(0, checkedAt.getTime() + checkInterval - Date.now()) : 0
+    const timer = setTimeout(() => void check(false), delay)
+    return () => clearTimeout(timer)
+  }, [automatic, checking, checkedAt])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => notify(undefined), 5200)
@@ -532,7 +544,7 @@ function App() {
                   <>
                     <div className="heading">
                       <h1>{t('Обновления')}</h1>
-                      <button className="secondary" disabled={checking || !!busy} onClick={check}>
+                      <button className="secondary" disabled={checking || !!busy} onClick={() => void check(true)}>
                         <RefreshCw className={checking ? 'spin' : ''} />
                         {t('Проверить')}
                       </button>
@@ -541,8 +553,8 @@ function App() {
                       {busy ||
                         (checking
                           ? t('Проверяем версии…')
-                          : checkedAt === null
-                            ? t('Не удалось проверить Xray и Geo. Повторите позже.')
+                          : checkedAt && !latest?.core
+                            ? t('Не удалось проверить Xray. Повторите позже.')
                             : checkedAt
                               ? t('Проверено в ') +
                                 checkedAt.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) +
@@ -610,10 +622,10 @@ function App() {
                                 ? t('Из комплекта Xray')
                                 : 'V2Fly · ' + installed.ip + ' / ' + installed.site}
                           </small>
-                          {latest?.ip && (
+                          {(latest?.ip || latest?.site) && (
                             <small>
                               {t('На GitHub · ')}
-                              {latest.ip} / {latest.site || '—'}
+                              {latest.ip || '—'} / {latest.site || '—'}
                             </small>
                           )}
                         </div>
@@ -670,7 +682,7 @@ function App() {
                         <CloudDownload />
                         <div className="info">
                           <strong>{t('Проверять обновления')}</strong>
-                          <small>{t('При запуске и каждые 6 часов')}</small>
+                          <small>{t('Раз в 6 часов, в том числе после перезапуска')}</small>
                         </div>
                         <button
                           role="switch"

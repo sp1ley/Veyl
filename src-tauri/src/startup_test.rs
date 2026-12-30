@@ -3,6 +3,21 @@ use super::*;
 use std::time::Instant;
 use uuid::Uuid;
 
+// Keep the UI test offline and make manual and automatic requests distinguishable.
+#[tauri::command(rename = "check")]
+fn fixture_check(force: bool) -> serde_json::Value {
+    let time = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    serde_json::json!({
+        "checkedAt": time,
+        "appUpdate": if force { "10.0.2" } else { "10.0.1" },
+        "appError": null,
+        "versions": {"core":"v1.0.0","ip":"123","site":"456"}
+    })
+}
+
 #[test]
 #[ignore = "npm run build, then cargo test --release --features tauri/custom-protocol startup_hidden -- --ignored --nocapture"]
 fn startup_hidden() {
@@ -46,7 +61,7 @@ fn startup_hidden() {
     let app=tauri::Builder::default().any_thread()
         .manage(client)
         .on_window_event(tray::window_event)
-        .invoke_handler(tauri::generate_handler![tray::sync_tray,tray::tray_view,tray::tray_action,snapshot,status,preferences,save_preferences,manage,configuration,latency,read_events,clear_events,bypass::bypass_list,bypass::save_bypass])
+        .invoke_handler(tauri::generate_handler![tray::sync_tray,tray::tray_view,tray::tray_action,snapshot,status,preferences,save_preferences,manage,configuration,latency,read_events,clear_events,bypass::bypass_list,bypass::save_bypass,fixture_check])
         .setup(move|app|{
             tray::setup(app)?;
             assert!(app.tray_by_id("veyl").is_some());
@@ -137,6 +152,15 @@ fn startup_hidden() {
                           await waitFor(async()=> (await invoke('tray_view')).name?.endsWith('Sample-9'));
                           const prefs=await invoke('preferences');
                           if(!prefs.killSwitch || prefs.selected!==(await invoke('tray_view')).selected)throw Error();
+                          const auto=document.querySelector('[aria-label="Check for updates"]');
+                          auto.click();
+                          await waitFor(()=>document.querySelector('nav')?.textContent.includes('10.0.1'));
+                          auto.click();
+                          await waitFor(async()=>!(await invoke('preferences')).automatic);
+                          document.querySelectorAll('nav button')[2].click();
+                          await waitFor(()=>document.querySelector('.appUpdate')?.textContent.includes('10.0.1'));
+                          document.querySelector('.heading button.secondary').click();
+                          await waitFor(()=>document.querySelector('.appUpdate')?.textContent.includes('10.0.2'));
                           document.querySelectorAll('nav button')[1].click();
                           await waitFor(()=>Array.from(document.querySelectorAll('.entry.warn p'))
                             .some(row=>row.textContent.includes('private.test/secret')));

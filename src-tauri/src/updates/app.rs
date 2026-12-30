@@ -17,12 +17,11 @@ use windows::{
     core::{HSTRING, w},
 };
 
-const REPO: &str = "sp1ley/Veyl";
+pub(super) const REPO: &str = "sp1ley/Veyl";
 const INVALID: &str = "В релизе нет подходящего Veyl.exe для Windows x64";
 const WRITE: &str = "Не удалось заменить Veyl.exe. Проверьте права на папку приложения.";
 
-fn candidate(release: &Release) -> Result<Option<(Version, String)>> {
-    let tag = &release.tag_name;
+pub(super) fn newer_version(tag: &str) -> Result<Option<Version>> {
     let version = Version::parse(tag.strip_prefix('v').unwrap_or(tag)).map_err(|_| BAD)?;
     if !version.pre.is_empty()
         || !version.build.is_empty()
@@ -30,6 +29,14 @@ fn candidate(release: &Release) -> Result<Option<(Version, String)>> {
     {
         return Ok(None);
     }
+    Ok(Some(version))
+}
+
+fn candidate(release: &Release) -> Result<Option<(Version, String)>> {
+    let tag = &release.tag_name;
+    let Some(version) = newer_version(tag)? else {
+        return Ok(None);
+    };
     let name = format!("Veyl-{version}-windows-x64.zip");
     let asset = release
         .assets
@@ -47,14 +54,6 @@ fn candidate(release: &Release) -> Result<Option<(Version, String)>> {
         return Err(BAD.into());
     }
     Ok(Some((version, name)))
-}
-
-#[tauri::command]
-pub async fn check_app(state: State<'_, Client>) -> Result<Option<String>> {
-    let Some(release) = Release::latest(&state.http, REPO).await? else {
-        return Ok(None);
-    };
-    Ok(candidate(&release)?.map(|(version, _)| version.to_string()))
 }
 
 #[tauri::command]

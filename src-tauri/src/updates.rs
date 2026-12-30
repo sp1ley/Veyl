@@ -10,6 +10,8 @@ use std::{
 };
 use uuid::Uuid;
 pub mod app;
+mod discovery;
+pub use discovery::{CheckResult, check};
 
 const CORE: &str = "XTLS/Xray-core";
 const IP: &str = "v2fly/geoip";
@@ -27,11 +29,14 @@ const BAD: &str = "Некорректный ответ сервера обнов
 const DISK: &str = "Не удалось записать файлы Xray";
 const LIMIT: usize = 80 * 1024 * 1024;
 
-pub fn client() -> Result<Client> {
+fn client_builder() -> reqwest::ClientBuilder {
     Client::builder()
         .user_agent(concat!("Veyl/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .connect_timeout(Duration::from_secs(10))
+}
+pub fn client() -> Result<Client> {
+    client_builder()
         .timeout(Duration::from_secs(120))
         .redirect(reqwest::redirect::Policy::limited(5))
         .build()
@@ -92,19 +97,13 @@ struct Asset {
     browser_download_url: String,
 }
 impl Release {
+    // Installation always uses fresh asset metadata, never a cached URL or digest.
     async fn get(http: &Client, repo: &str) -> Result<Self> {
-        Self::latest(http, repo).await?.ok_or_else(|| BAD.into())
-    }
-    async fn latest(http: &Client, repo: &str) -> Result<Option<Self>> {
         let url = format!("https://api.github.com/repos/{repo}/releases/latest");
         let response = http.get(url).send().await.map_err(|_| NET)?;
-        if response.status() == reqwest::StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
+        check_github_limit(&response)?;
         let body = read_response(response, 2 * 1024 * 1024).await?.0;
-        serde_json::from_slice(&body)
-            .map(Some)
-            .map_err(|_| BAD.into())
+        serde_json::from_slice(&body).map_err(|_| BAD.into())
     }
     async fn asset(&self, http: &Client, repo: &str, name: &str) -> Result<Vec<u8>> {
         let asset = self.assets.iter().find(|a| a.name == name).ok_or(BAD)?;
@@ -192,17 +191,19 @@ pub fn current(dir: &Path) -> Result<Option<Installation>> {
     )?)
     .map_err(|_| "Ошибка чтения версии ядра".into())
 }
-pub async fn check(http: &Client) -> Result<Versions> {
-    let (core, ip, site) = tokio::join!(
-        Release::get(http, CORE),
-        Release::get(http, IP),
-        Release::get(http, SITE)
-    );
-    Ok(Versions {
-        core: core?.tag_name,
-        ip: ip.map(|x| x.tag_name).unwrap_or_default(),
-        site: site.map(|x| x.tag_name).unwrap_or_default(),
-    })
+fn check_github_limit(response: &reqwest::Response) -> Result<()> {
+    let status = response.status();
+    let headers = response.headers();
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS
+        || (status == reqwest::StatusCode::FORBIDDEN
+            && (headers
+                .get("x-ratelimit-remaining")
+                .is_some_and(|v| v == "0")
+                || headers.contains_key(reqwest::header::RETRY_AFTER)))
+    {
+        return Err("GitHub временно ограничил запросы. Повторите позже.".into());
+    }
+    Ok(())
 }
 
 fn extract(archive: Vec<u8>, stage: &Path) -> Result<()> {
@@ -297,7 +298,7 @@ async fn live_updates() -> Result<()> {
     fs::create_dir(&dir).unwrap();
     let http = client()?;
     let outcome = async {
-        let latest = check(&http).await?;
+        let latest = check(&original, true).await?.versions;
         install(&http, &dir, false).await?;
         fs::rename(&original, &moved).unwrap();
         let dir = crate::portable::data_dir(&moved.join("Veyl.exe"))?.join("xray");

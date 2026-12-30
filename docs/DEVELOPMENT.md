@@ -12,7 +12,9 @@ npm run build:windows
 
 ## Публикация релиза
 
-Для распространения через встроенное обновление прикрепите готовый ZIP к стабильному [последнему релизу](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) в `sp1ley/Veyl`. Для тега `v0.7.0` или `0.7.0` нужен файл `Veyl-0.7.0-windows-x64.zip` с версией EXE 0.7.0 и [контрольной суммой GitHub](https://docs.github.com/en/rest/releases/assets). Номер версии в npm, Cargo и конфигурации Tauri должен совпадать. Проверка доверяет репозиторию и GitHub API. Отдельная подпись издателя не используется.
+Для распространения через встроенное обновление прикрепите готовый ZIP к стабильному [последнему релизу](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) в `sp1ley/Veyl`. Для тега `v0.7.1` нужен файл `Veyl-0.7.1-windows-x64.zip` с версией EXE 0.7.1 и [контрольной суммой GitHub](https://docs.github.com/en/rest/releases/assets). Номер версии в npm, Cargo и конфигурации Tauri должен совпадать. Проверка доверяет репозиторию и GitHub API. Отдельная подпись издателя не используется.
+
+Для определения версий Veyl отправляет `HEAD` на `https://github.com/{owner}/{repo}/releases/latest` и читает тег из заголовка `Location` для того же репозитория. Ссылки на файлы и SHA-256 для установки всегда запрашиваются отдельно через REST API. Для проверки перенаправлений четырёх репозиториев и обновления кэша запустите `cargo test --locked --manifest-path src-tauri/Cargo.toml live_discovery -- --ignored --nocapture`. Тест работает во временной папке и не скачивает архивы.
 
 ## Тесты
 

@@ -339,8 +339,8 @@ async fn disconnect(state: State<'_, Client>) -> Result<()> {
 }
 
 #[tauri::command]
-async fn check(state: State<'_, Client>) -> Result<updates::Versions> {
-    updates::check(&state.http)
+async fn check(state: State<'_, Client>, force: bool) -> Result<updates::CheckResult> {
+    updates::check(&state.dir, force)
         .await
         .inspect_err(|e| record("warn", "Обновления", e.clone()))
 }
@@ -419,7 +419,6 @@ fn main() {
             tray::sync_tray,tray::tray_action,tray::tray_view,
             bypass::bypass_list,
             bypass::save_bypass,
-            updates::app::check_app,
             updates::app::update_app,
             restart_for_tun,
             read_events,clear_events,snapshot,
