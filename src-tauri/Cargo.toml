@@ -1,7 +1,7 @@
 [package]
 name = "veyl"
 edition = "2024"
-version = "0.6.0"
+version = "0.7.0"
 license = "GPL-3.0-only"
 
 [build-dependencies]
@@ -23,6 +23,7 @@ sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 winreg = "0.56"
 windows = { version = "0.101", features = ["Win32_Security_Cryptography", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Console", "Win32_Networking_WinInet", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Memory", "Win32_Globalization", "Win32_NetworkManagement_WindowsFilteringPlatform", "Win32_System_Rpc", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+prost = "0.14"
 
 [profile.dev]
 debug = 0

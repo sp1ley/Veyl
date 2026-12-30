@@ -140,6 +140,83 @@ fn tun_dispatch() {
 
 #[test]
 #[ignore = "requires VEYL_XRAY_DIR, all traffic stays on loopback"]
+fn direct_process_has_priority() {
+    let path = std::env::var("VEYL_XRAY_DIR").unwrap();
+    let dir = Path::new(&path);
+    let exe = std::env::current_exe().unwrap();
+    let name = exe.file_name().unwrap().to_str().unwrap();
+    let profile = profiles::parse(
+        r#"{"outbounds":[{"protocol":"blackhole","tag":"deny"}]}"#,
+        None,
+        "local".into(),
+    )
+    .unwrap()
+    .0
+    .remove(0);
+    for tun in [false, true] {
+        for app in ["NoSuchVeylProcess.exe", name] {
+            let origin = TcpListener::bind((LOCAL, 0)).unwrap();
+            origin.set_nonblocking(true).unwrap();
+            let dest = origin.local_addr().unwrap();
+            let bypass = crate::bypass::Rules {
+                sites: vec![],
+                apps: vec![app.into()],
+            };
+            let _tunnel;
+            let _proxy;
+            let port = if tun {
+                let mut config = profiles::runtime(&profile, true, 0, "veyl-in");
+                crate::bypass::apply(&mut config, &bypass).unwrap();
+                super::test(dir, &config).unwrap();
+                let (process, port) = start(dir, config, LOCAL, dest.port());
+                _tunnel = process;
+                port
+            } else {
+                _proxy = super::Session::launch(
+                    dir,
+                    &profile,
+                    false,
+                    &bypass,
+                    &Default::default(),
+                    None,
+                )
+                .unwrap();
+                _proxy.port
+            };
+            let mut socket = TcpStream::connect((LOCAL, port)).unwrap();
+            socket.set_read_timeout(Some(WAIT)).unwrap();
+            write!(
+                socket,
+                "GET http://{dest}/ HTTP/1.1\r\nHost: {dest}\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            if app == name {
+                let mut stream = super::local_transfer::accept(&origin);
+                let mut prefix = [0; 4];
+                stream.read_exact(&mut prefix).unwrap();
+                assert_eq!(&prefix, b"GET ");
+            } else {
+                let _ = socket.read(&mut [0; 16]);
+                assert!(origin.accept().is_err());
+            }
+            if tun {
+                let udp = UdpSocket::bind(dest).unwrap();
+                udp.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+                let client = UdpSocket::bind((LOCAL, 0)).unwrap();
+                client.send_to(b"veyl", (LOCAL, port)).unwrap();
+                let mut buf = [0; 32];
+                let received = udp.recv(&mut buf).unwrap_or_default();
+                assert_eq!(
+                    &buf[..received],
+                    if app == name { &b"veyl"[..] } else { &[] }
+                );
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires VEYL_XRAY_DIR, all traffic stays on loopback"]
 fn direct_site_has_priority() {
     let path = std::env::var("VEYL_XRAY_DIR").unwrap();
     let dir = Path::new(&path);
@@ -155,11 +232,24 @@ fn direct_site_has_priority() {
         let origin = TcpListener::bind((LOCAL, 0)).unwrap();
         origin.set_nonblocking(true).unwrap();
         let mut config = profiles::runtime(&profile, tun, 1080, "veyl-in");
-        crate::bypass::apply(&mut config, &["veyl.test".into(), "tiktok".into()]).unwrap();
+        crate::bypass::apply(
+            &mut config,
+            &crate::bypass::Rules {
+                sites: vec![
+                    "veyl.test".into(),
+                    "google".into(),
+                    "youtube".into(),
+                    "discord".into(),
+                ],
+                apps: vec!["Discord.exe".into()],
+            },
+        )
+        .unwrap();
         if tun {
             profiles::protected_dns(&mut config).unwrap();
         }
         super::test(dir, &config).unwrap();
+        assert_eq!(config["inbounds"][0]["sniffing"]["routeOnly"], true);
         let (_process, port) = start(dir, config, LOCAL, origin.local_addr().unwrap().port());
         let request = |host: &str| {
             let mut socket = TcpStream::connect((LOCAL, port)).unwrap();
@@ -174,11 +264,17 @@ fn direct_site_has_priority() {
         let mut other = request("notveyl.test");
         let _ = other.read(&mut [0; 16]);
         assert!(origin.accept().is_err());
-        let _allowed = request("www.veyl.test");
-        let mut stream = super::local_transfer::accept(&origin);
-        stream.set_read_timeout(Some(WAIT)).unwrap();
-        let mut prefix = [0; 5];
-        stream.read_exact(&mut prefix).unwrap();
-        assert_eq!(&prefix, b"GET /");
+        for host in [
+            "www.veyl.test",
+            "www.google.com",
+            "www.youtube.com",
+            "discord.com",
+        ] {
+            let _allowed = request(host);
+            let mut stream = super::local_transfer::accept(&origin);
+            let mut prefix = [0; 5];
+            stream.read_exact(&mut prefix).unwrap();
+            assert_eq!(&prefix, b"GET /");
+        }
     }
 }

@@ -714,7 +714,7 @@ function App() {
                           <span />
                         </button>
                       </div>
-                      <Bypass active={active} busy={!!busy} />
+                      <Bypass active={active} busy={!!busy} tun={tun} />
                     </div>
                   </>
                 )}

@@ -46,7 +46,7 @@ fn startup_hidden() {
     let app=tauri::Builder::default().any_thread()
         .manage(client)
         .on_window_event(tray::window_event)
-        .invoke_handler(tauri::generate_handler![tray::sync_tray,tray::tray_view,tray::tray_action,snapshot,status,preferences,save_preferences,manage,configuration,latency,read_events,clear_events,bypass::bypass_sites,bypass::save_bypass])
+        .invoke_handler(tauri::generate_handler![tray::sync_tray,tray::tray_view,tray::tray_action,snapshot,status,preferences,save_preferences,manage,configuration,latency,read_events,clear_events,bypass::bypass_list,bypass::save_bypass])
         .setup(move|app|{
             tray::setup(app)?;
             assert!(app.tray_by_id("veyl").is_some());
@@ -99,8 +99,8 @@ fn startup_hidden() {
                           if(saved.profiles.length!==1002||!saved.profiles.some(p=>p.group==='local'&&p.name.endsWith('Sample-7')))throw Error();
                           if(!saved.profiles.some(p=>p.group===group&&p.favorite&&p.name==='Edited'))throw Error();
                           await manage({op:'remove',id:group,group:true});
-                          await invoke('save_bypass',{input:'TikTok, Example.org'});
-                          if((await invoke('bypass_sites')).join(',')!=='tiktok,example.org')throw Error();
+                          await invoke('save_bypass',{kind:'sites', input:'Example.org'});
+                          await invoke('save_bypass',{kind:'apps', input:'Discord.exe'});
                           const waitFor=async test=>{
                             for(let i=0;i<80;i++){
                               if(await test())return;
@@ -110,6 +110,8 @@ fn startup_hidden() {
                           };
                           document.querySelector('nav [aria-label="Настройки"]').click();
                           await waitFor(()=>document.querySelector('#language')?.value==='ru');
+                          await waitFor(()=>document.querySelector('#sites')?.value==='example.org'
+                            && document.querySelector('#apps')?.value==='Discord.exe');
                           const kill=document.querySelector('[aria-label="Kill Switch"]');
                           if(kill.getAttribute('aria-checked')!=='false') throw Error();
                           kill.click();
@@ -136,7 +138,8 @@ fn startup_hidden() {
                           const prefs=await invoke('preferences');
                           if(!prefs.killSwitch || prefs.selected!==(await invoke('tray_view')).selected)throw Error();
                           document.querySelectorAll('nav button')[1].click();
-                          await waitFor(()=>document.querySelector('.entry.warn p')?.textContent.includes('private.test/secret'));
+                          await waitFor(()=>Array.from(document.querySelectorAll('.entry.warn p'))
+                            .some(row=>row.textContent.includes('private.test/secret')));
                           const original = URL.createObjectURL;
                           let report;
                           URL.createObjectURL = (blob) => {report=blob.text();return original(blob)};
@@ -182,7 +185,8 @@ fn startup_hidden() {
     assert_eq!(prefs.language, portable::Language::En);
     assert!(prefs.tun && !prefs.automatic && prefs.selected == items[9].id);
     assert!(prefs.kill_switch && prefs.log_level == portable::LogLevel::Error);
-    assert_eq!(bypass::load(&dir).unwrap(), ["tiktok", "example.org"]);
+    assert_eq!(bypass::List::Sites.load(&dir).unwrap(), ["example.org"]);
+    assert_eq!(bypass::List::Apps.load(&dir).unwrap(), ["Discord.exe"]);
     for _ in 0..30 {
         if fs::remove_dir_all(&root).is_ok() {
             break;

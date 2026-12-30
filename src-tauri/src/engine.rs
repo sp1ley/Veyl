@@ -130,7 +130,7 @@ impl Session {
         dir: &Path,
         profile: &profiles::Profile,
         tun: bool,
-        sites: &[String],
+        rules: &crate::bypass::Rules,
         settings: &Settings,
         reuse: Option<u16>,
     ) -> Result<Self> {
@@ -146,7 +146,7 @@ impl Session {
                 .port()
         };
         let mut config = profiles::runtime(profile, tun, port, "veyl-in");
-        crate::bypass::apply(&mut config, sites)?;
+        crate::bypass::apply(&mut config, rules)?;
         config["log"]["loglevel"] = serde_json::json!(settings.log_level);
         if tun && settings.kill_switch {
             profiles::protected_dns(&mut config)?;
@@ -224,8 +224,15 @@ mod tests {
             .0
             .remove(0);
         test(dir, &profiles::runtime(&p, false, 12224, "veyl-in")).unwrap();
-        let session =
-            Session::launch(dir, &profile, false, &[], &Settings::default(), None).unwrap();
+        let session = Session::launch(
+            dir,
+            &profile,
+            false,
+            &Default::default(),
+            &Settings::default(),
+            None,
+        )
+        .unwrap();
         let address = ("127.0.0.1", session.port);
         TcpStream::connect(address).unwrap();
         drop(session);

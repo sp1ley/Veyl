@@ -270,7 +270,7 @@ async fn connect_profile(
     let base = updates::current(&engine_dir)?
         .ok_or("Установите Xray-core в разделе обновлений")?
         .verify(&engine_dir)?;
-    let sites = bypass::load(&state.dir)?;
+    let rules = bypass::load(&state.dir, &base)?;
     let policy = (tun && settings.kill_switch)
         .then(|| kill_switch::Guard::arm(&base))
         .transpose()?;
@@ -297,7 +297,7 @@ async fn connect_profile(
     let protect_proxy = !tun && settings.kill_switch;
     let settings = settings.clone();
     let mut session = tokio::task::spawn_blocking(move || {
-        engine::Session::launch(&base, &profile, tun, &sites, &settings, reuse)
+        engine::Session::launch(&base, &profile, tun, &rules, &settings, reuse)
     })
     .await
     .map_err(|_| "Не удалось запустить процесс Xray")??;
@@ -417,7 +417,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             tray::sync_tray,tray::tray_action,tray::tray_view,
-            bypass::bypass_sites,
+            bypass::bypass_list,
             bypass::save_bypass,
             updates::app::check_app,
             updates::app::update_app,

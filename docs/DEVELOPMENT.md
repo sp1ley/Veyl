@@ -12,7 +12,7 @@ npm run build:windows
 
 ## Публикация релиза
 
-Для распространения через встроенное обновление прикрепите готовый ZIP к стабильному [последнему релизу](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) в `sp1ley/Veyl`. Для тега `v0.6.0` или `0.6.0` нужен файл `Veyl-0.6.0-windows-x64.zip` с версией EXE 0.6.0 и [контрольной суммой GitHub](https://docs.github.com/en/rest/releases/assets). Номер версии в npm, Cargo и конфигурации Tauri должен совпадать. Проверка доверяет репозиторию и GitHub API. Отдельная подпись издателя не используется.
+Для распространения через встроенное обновление прикрепите готовый ZIP к стабильному [последнему релизу](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) в `sp1ley/Veyl`. Для тега `v0.7.0` или `0.7.0` нужен файл `Veyl-0.7.0-windows-x64.zip` с версией EXE 0.7.0 и [контрольной суммой GitHub](https://docs.github.com/en/rest/releases/assets). Номер версии в npm, Cargo и конфигурации Tauri должен совпадать. Проверка доверяет репозиторию и GitHub API. Отдельная подпись издателя не используется.
 
 ## Тесты
 
@@ -32,7 +32,20 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --release --features ta
 cargo test --manifest-path src-tauri/Cargo.toml --locked --release engine:: -- --ignored --nocapture --test-threads=1
 ```
 
-## Проверка 0.6.0
+## Проверка маршрутизации
+
+Укажите в `VEYL_XRAY_DIR` путь к `data/xray` из чистой распаковки. Для сопоставления процессов Xray нужен доступ к сведениям о владельце локального сокета.
+
+```powershell
+$env:VEYL_XRAY_DIR = Join-Path $env:VEYL_BUNDLE_DIR 'data/xray'
+cargo test --manifest-path src-tauri/Cargo.toml --locked -- --include-ignored bypass:: engine::tun_test:: --test-threads=1
+```
+
+- `bundled_groups` сверяет имена групп с комплектной базой. Veyl читает только имена из `geosite.dat` через `prost`. Содержимое групп и атрибуты обрабатывает Xray.
+- `direct_site_has_priority` проверяет домен, поддомен и группы GeoSite на локальном HTTP-сервере. `direct_process_has_priority` сравнивает совпадающее и постороннее имя процесса через локальный прокси и через имитацию входящего трафика TUN по TCP и UDP.
+- Для проверки с реальным TUN на тестовой машине добавьте только имя клиента в список приложений. После переподключения сравните маршрут клиента и браузера для одного адреса. Затем очистите список приложений, добавьте группу сайта и повторите проверку. Для каждого шага открывайте новые соединения.
+
+## Проверка перед выпуском
 
 - Для проверки ZIP задайте `VEYL_ZIP` и выполните `cargo test --manifest-path src-tauri/Cargo.toml --locked --release portable_archive -- --ignored`. Отдельно запустите `offline_bundle` для чистой распаковки.
 - Для проверки фильтров без их включения задайте `VEYL_XRAY_DIR` в консоли администратора. Команда `cargo test --manifest-path src-tauri/Cargo.toml --locked --release validate_wfp_transaction -- --ignored` добавляет правила в транзакцию WFP и отменяет её до фиксации. Эта проверка не измеряет фактическую блокировку трафика.

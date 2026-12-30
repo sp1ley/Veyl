@@ -444,7 +444,14 @@ mod tests {
         for tun in [true, false] {
             let profile = parse(SAMPLE, None, "test".into()).unwrap().0.remove(0);
             let mut cfg = runtime(&profile, tun, 1080, "veyl-in");
-            crate::bypass::apply(&mut cfg, &["example.org".to_string()]).unwrap();
+            crate::bypass::apply(
+                &mut cfg,
+                &crate::bypass::Rules {
+                    sites: vec!["example.org".into()],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
             let before = cfg.clone();
             protected_dns(&mut cfg).unwrap();
             assert_eq!(cfg["routing"], before["routing"]);

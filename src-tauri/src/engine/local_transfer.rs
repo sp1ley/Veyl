@@ -123,7 +123,15 @@ fn vless_http() {
             kill_switch: run > 1,
             ..Default::default()
         };
-        let session = Session::launch(dir, &entries[0], false, &[], &settings, None).unwrap();
+        let session = Session::launch(
+            dir,
+            &entries[0],
+            false,
+            &Default::default(),
+            &settings,
+            None,
+        )
+        .unwrap();
         let startup = start.elapsed();
         crate::journal::clear_events(true);
         let (first, elapsed) = transfer(session.port, origin.try_clone().unwrap());
